@@ -1,3244 +1,1985 @@
--- ==================== SISTEMA DE KEY (PRIMEIRO) ====================
-local KEY_CORRETA = "157"
+==================================================================
+ARQUIVO: 01_Config.lua
+==================================================================
+-- LOCAL: ReplicatedStorage > HubShared (Folder) > Config (ModuleScript)
+return {
+	HubName = "xX_Xx Hub",
 
-local p = game.Players.LocalPlayer
-local PlayerGui = p:WaitForChild("PlayerGui")
+	-- Economia
+	StartCash = 500,
+	BuyCost = 250,
+	MaxBrainrots = 12,
+	StateInterval = 1, -- segundos entre atualizações enviadas ao cliente
 
-local keyGui = Instance.new("ScreenGui", PlayerGui)
-keyGui.Name = "LorenzoKeySystem"
-keyGui.ResetOnSpawn = false
+	-- Base
+	BaseSize = Vector3.new(60, 1, 60),
+	BaseWallHeight = 16,
+	BaseSpacing = 90,
+	BaseZ = 150,
+	LockDuration = 45,
+	LockCooldown = 30,
+	IntrusionCheckInterval = 0.5,
+	IntrusionNoticeCooldown = 8,
+}
 
-local keyFrame = Instance.new("Frame", keyGui)
-keyFrame.Size = UDim2.new(0, 300, 0, 180)
-keyFrame.Position = UDim2.new(0.5, -150, 0.5, -90)
-keyFrame.BackgroundColor3 = Color3.fromRGB(10, 10, 10)
-keyFrame.BorderSizePixel = 0
-keyFrame.Active = true
-keyFrame.Draggable = true
 
-local cornerKey = Instance.new("UICorner", keyFrame)
-cornerKey.CornerRadius = UDim.new(0, 10)
+==================================================================
+ARQUIVO: 02_BrainrotData.lua
+==================================================================
+-- LOCAL: ReplicatedStorage > HubShared (Folder) > BrainrotData (ModuleScript)
+local BrainrotData = {}
 
-local strokeKey = Instance.new("UIStroke", keyFrame)
-strokeKey.Color = Color3.fromRGB(255, 0, 0)
-strokeKey.Thickness = 2
+BrainrotData.Brainrots = {
+	{ Name = "Bananini", Income = 2, Weight = 45 },
+	{ Name = "Lirilu", Income = 6, Weight = 28 },
+	{ Name = "Cappuccio", Income = 15, Weight = 15 },
+	{ Name = "Bombardo", Income = 40, Weight = 8 },
+	{ Name = "Tralalu", Income = 120, Weight = 3 },
+	{ Name = "Sahurao", Income = 400, Weight = 1 },
+}
 
-local titleKey = Instance.new("TextLabel", keyFrame)
-titleKey.Size = UDim2.new(1, 0, 0, 35)
-titleKey.BackgroundTransparency = 1
-titleKey.Text = "SISTEMA DE KEY"
-titleKey.TextColor3 = Color3.fromRGB(255, 0, 0)
-titleKey.Font = Enum.Font.Code
-titleKey.TextSize = 18
+BrainrotData.Mutations = {
+	{ Name = "Normal", Multiplier = 1, Weight = 70 },
+	{ Name = "Gold", Multiplier = 1.5, Weight = 18 },
+	{ Name = "Diamond", Multiplier = 2.5, Weight = 8 },
+	{ Name = "Rainbow", Multiplier = 5, Weight = 4 },
+}
 
-local textBoxKey = Instance.new("TextBox", keyFrame)
-textBoxKey.Size = UDim2.new(0.8, 0, 0, 35)
-textBoxKey.Position = UDim2.new(0.1, 0, 0.3, 0)
-textBoxKey.BackgroundColor3 = Color3.fromRGB(20, 20, 20)
-textBoxKey.TextColor3 = Color3.fromRGB(255, 255, 255)
-textBoxKey.PlaceholderText = "Digite a Key aqui..."
-textBoxKey.PlaceholderColor3 = Color3.fromRGB(150, 150, 150)
-textBoxKey.Font = Enum.Font.Code
-textBoxKey.TextSize = 14
-textBoxKey.Text = ""
+local function weightedPick(list)
+	local total = 0
+	for _, e in ipairs(list) do
+		total += e.Weight
+	end
+	local r = math.random() * total
+	for _, e in ipairs(list) do
+		r -= e.Weight
+		if r <= 0 then
+			return e
+		end
+	end
+	return list[#list]
+end
 
-local cornerBox = Instance.new("UICorner", textBoxKey)
-cornerBox.CornerRadius = UDim.new(0, 6)
+local function find(list, name)
+	for _, e in ipairs(list) do
+		if e.Name == name then
+			return e
+		end
+	end
+	return nil
+end
 
-local btnEntrar = Instance.new("TextButton", keyFrame)
-btnEntrar.Size = UDim2.new(0.8, 0, 0, 35)
-btnEntrar.Position = UDim2.new(0.1, 0, 0.6, 10)
-btnEntrar.BackgroundColor3 = Color3.fromRGB(180, 0, 0)
-btnEntrar.TextColor3 = Color3.fromRGB(255, 255, 255)
-btnEntrar.Text = "ENTRAR"
-btnEntrar.Font = Enum.Font.Code
-btnEntrar.TextSize = 16
+function BrainrotData.Create(brainrotName, mutationName)
+	local b = find(BrainrotData.Brainrots, brainrotName)
+	local m = find(BrainrotData.Mutations, mutationName)
+	assert(b and m, "Brainrot ou mutação inexistente")
+	return { Name = b.Name, Mutation = m.Name, Multiplier = m.Multiplier, Income = b.Income * m.Multiplier }
+end
 
-local cornerBtn = Instance.new("UICorner", btnEntrar)
-cornerBtn.CornerRadius = UDim.new(0, 6)
+function BrainrotData.Roll()
+	local b = weightedPick(BrainrotData.Brainrots)
+	local m = weightedPick(BrainrotData.Mutations)
+	return { Name = b.Name, Mutation = m.Name, Multiplier = m.Multiplier, Income = b.Income * m.Multiplier }
+end
 
-local keyAprovada = false
+return BrainrotData
 
-btnEntrar.MouseButton1Click:Connect(function()
-    if textBoxKey.Text == KEY_CORRETA then
-        keyAprovada = true
-        keyGui:Destroy()
-    else
-        textBoxKey.Text = ""
-        textBoxKey.PlaceholderText = "Key Incorreta!"
-        textBoxKey.PlaceholderColor3 = Color3.fromRGB(255, 50, 50)
-    end
+
+==================================================================
+ARQUIVO: 03_Remotes.lua
+==================================================================
+-- LOCAL: ReplicatedStorage > HubShared (Folder) > Remotes (ModuleScript)
+-- O servidor cria os RemoteEvents; o cliente espera por eles.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+
+local NAMES = { "State", "Action", "Intrusion", "Notify" }
+local folder
+
+if RunService:IsServer() then
+	folder = ReplicatedStorage:FindFirstChild("HubRemotes")
+	if not folder then
+		folder = Instance.new("Folder")
+		folder.Name = "HubRemotes"
+		folder.Parent = ReplicatedStorage
+	end
+	for _, name in ipairs(NAMES) do
+		if not folder:FindFirstChild(name) then
+			local remote = Instance.new("RemoteEvent")
+			remote.Name = name
+			remote.Parent = folder
+		end
+	end
+else
+	folder = ReplicatedStorage:WaitForChild("HubRemotes")
+end
+
+local Remotes = {}
+for _, name in ipairs(NAMES) do
+	Remotes[name] = folder:WaitForChild(name)
+end
+
+return Remotes
+
+
+==================================================================
+ARQUIVO: 04_BrainrotService.lua
+==================================================================
+-- LOCAL: ServerScriptService > xXHubServer (Script) > BrainrotService (ModuleScript)
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Shared = ReplicatedStorage:WaitForChild("HubShared")
+local Config = require(Shared:WaitForChild("Config"))
+local BrainrotData = require(Shared:WaitForChild("BrainrotData"))
+
+local Service = {}
+local Data = {}
+
+local function indexKey(b)
+	return b.Name .. "|" .. b.Mutation
+end
+
+local function addBrainrot(d, brainrot)
+	brainrot.Id = d.NextId
+	d.NextId += 1
+	table.insert(d.Brainrots, brainrot)
+	return brainrot
+end
+
+function Service.Init(player)
+	local d = {
+		Cash = Config.StartCash,
+		Pending = 0,
+		TotalCollected = 0,
+		NextId = 1,
+		Brainrots = {},
+		Index = {},
+	}
+	Data[player] = d
+	addBrainrot(d, BrainrotData.Create("Bananini", "Normal"))
+end
+
+function Service.Remove(player)
+	Data[player] = nil
+end
+
+function Service.Tick(dt)
+	for _, d in pairs(Data) do
+		local income = 0
+		for _, b in ipairs(d.Brainrots) do
+			income += b.Income
+		end
+		d.Pending += income * dt
+	end
+end
+
+function Service.Collect(player)
+	local d = Data[player]
+	if not d then
+		return 0
+	end
+	local amount = d.Pending
+	d.Pending = 0
+	d.Cash += amount
+	d.TotalCollected += amount
+	return amount
+end
+
+function Service.Buy(player)
+	local d = Data[player]
+	if not d then
+		return nil, "Dados não encontrados."
+	end
+	if #d.Brainrots >= Config.MaxBrainrots then
+		return nil, "Sua base está cheia."
+	end
+	if d.Cash < Config.BuyCost then
+		return nil, "Dinheiro insuficiente."
+	end
+	d.Cash -= Config.BuyCost
+	return addBrainrot(d, BrainrotData.Roll())
+end
+
+function Service.RegisterIndex(player, id)
+	local d = Data[player]
+	if not d then
+		return false, "Dados não encontrados."
+	end
+	for _, b in ipairs(d.Brainrots) do
+		if b.Id == id then
+			local key = indexKey(b)
+			if d.Index[key] then
+				return false, "Já registrado na Index."
+			end
+			d.Index[key] = true
+			return true, b.Name .. " [" .. b.Mutation .. "]"
+		end
+	end
+	return false, "Brainrot não encontrado."
+end
+
+function Service.RegisterAll(player)
+	local d = Data[player]
+	if not d then
+		return 0
+	end
+	local count = 0
+	for _, b in ipairs(d.Brainrots) do
+		local key = indexKey(b)
+		if not d.Index[key] then
+			d.Index[key] = true
+			count += 1
+		end
+	end
+	return count
+end
+
+function Service.Snapshot(player)
+	local d = Data[player]
+	if not d then
+		return nil
+	end
+	local list, income = {}, 0
+	for _, b in ipairs(d.Brainrots) do
+		income += b.Income
+		table.insert(list, {
+			Id = b.Id,
+			Name = b.Name,
+			Mutation = b.Mutation,
+			Multiplier = b.Multiplier,
+			Income = b.Income,
+			Indexed = d.Index[indexKey(b)] == true,
+		})
+	end
+	return {
+		Cash = d.Cash,
+		Pending = d.Pending,
+		IncomePerSecond = income,
+		TotalCollected = d.TotalCollected,
+		BuyCost = Config.BuyCost,
+		Capacity = Config.MaxBrainrots,
+		Brainrots = list,
+	}
+end
+
+return Service
+
+
+==================================================================
+ARQUIVO: 05_BaseService.lua
+==================================================================
+-- LOCAL: ServerScriptService > xXHubServer (Script) > BaseService (ModuleScript)
+local Players = game:GetService("Players")
+local Workspace = game:GetService("Workspace")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Config = require(ReplicatedStorage:WaitForChild("HubShared"):WaitForChild("Config"))
+
+local BaseService = {}
+local bases = {}
+local usedSlots = {}
+local lastNotice = {}
+local overlap = OverlapParams.new()
+
+local function makePart(parent, name, size, cf, color, material, transparency)
+	local p = Instance.new("Part")
+	p.Name = name
+	p.Size = size
+	p.CFrame = cf
+	p.Anchored = true
+	p.Color = color
+	p.Material = material or Enum.Material.SmoothPlastic
+	p.Transparency = transparency or 0
+	p.TopSurface = Enum.SurfaceType.Smooth
+	p.BottomSurface = Enum.SurfaceType.Smooth
+	p.Parent = parent
+	return p
+end
+
+local function applyDoor(info)
+	if info.Locked then
+		info.Door.Transparency = 0.35
+		info.Door.CanCollide = true
+	else
+		info.Door.Transparency = 1
+		info.Door.CanCollide = false
+	end
+end
+
+local function unlock(info)
+	info.Locked = false
+	info.CooldownEnd = os.clock() + Config.LockCooldown
+	applyDoor(info)
+end
+
+function BaseService.Teleport(player)
+	local info = bases[player]
+	local character = player.Character
+	if info and character and character:FindFirstChild("HumanoidRootPart") then
+		character:PivotTo(info.SpawnCFrame)
+	end
+end
+
+function BaseService.Create(player)
+	if bases[player] then
+		return
+	end
+	local slot = 1
+	while usedSlots[slot] do
+		slot += 1
+	end
+	usedSlots[slot] = true
+
+	local size = Config.BaseSize
+	local h = Config.BaseWallHeight
+	local origin = Vector3.new(slot * Config.BaseSpacing, 0.5, Config.BaseZ)
+	local dark = Color3.fromRGB(12, 12, 12)
+	local green = Color3.fromRGB(0, 255, 120)
+	local wallColor = Color3.fromRGB(0, 90, 45)
+	local wallY = origin.Y + 0.5 + h / 2
+
+	local model = Instance.new("Model")
+	model.Name = "Base_" .. player.UserId
+	model:SetAttribute("OwnerUserId", player.UserId)
+
+	makePart(model, "Floor", Vector3.new(size.X, 1, size.Z), CFrame.new(origin), dark)
+	makePart(model, "WallBack", Vector3.new(size.X, h, 2), CFrame.new(origin.X, wallY, origin.Z - size.Z / 2), wallColor, Enum.Material.Neon, 0.3)
+	makePart(model, "WallLeft", Vector3.new(2, h, size.Z), CFrame.new(origin.X - size.X / 2, wallY, origin.Z), wallColor, Enum.Material.Neon, 0.3)
+	makePart(model, "WallRight", Vector3.new(2, h, size.Z), CFrame.new(origin.X + size.X / 2, wallY, origin.Z), wallColor, Enum.Material.Neon, 0.3)
+	local door = makePart(model, "Door", Vector3.new(size.X, h, 2), CFrame.new(origin.X, wallY, origin.Z + size.Z / 2), green, Enum.Material.Neon, 1)
+	door.CanCollide = false
+	model.Parent = Workspace
+
+	local info = {
+		Model = model,
+		Door = door,
+		Slot = slot,
+		Locked = false,
+		LockEnd = 0,
+		CooldownEnd = 0,
+		Token = 0,
+		SpawnCFrame = CFrame.new(origin.X, origin.Y + 4, origin.Z),
+		ZoneCFrame = CFrame.new(origin.X, origin.Y + 10.5, origin.Z),
+		ZoneSize = Vector3.new(size.X - 2, 20, size.Z - 2),
+	}
+	bases[player] = info
+	lastNotice[player] = {}
+
+	player.CharacterAdded:Connect(function(character)
+		character:WaitForChild("HumanoidRootPart")
+		task.wait()
+		BaseService.Teleport(player)
+	end)
+	if player.Character then
+		task.defer(BaseService.Teleport, player)
+	end
+end
+
+function BaseService.Remove(player)
+	local info = bases[player]
+	if info then
+		info.Model:Destroy()
+		usedSlots[info.Slot] = nil
+	end
+	bases[player] = nil
+	lastNotice[player] = nil
+end
+
+function BaseService.ToggleLock(player)
+	local info = bases[player]
+	if not info then
+		return false, "Base não encontrada."
+	end
+	if info.Locked then
+		unlock(info)
+		return true, "Base destravada."
+	end
+	local now = os.clock()
+	if now < info.CooldownEnd then
+		return false, string.format("Aguarde %ds para travar novamente.", math.ceil(info.CooldownEnd - now))
+	end
+	info.Locked = true
+	info.LockEnd = now + Config.LockDuration
+	info.Token += 1
+	local token = info.Token
+	applyDoor(info)
+	task.delay(Config.LockDuration, function()
+		if bases[player] == info and info.Locked and info.Token == token then
+			unlock(info)
+		end
+	end)
+	return true, string.format("Base travada por %ds.", Config.LockDuration)
+end
+
+function BaseService.Status(player)
+	local info = bases[player]
+	if not info then
+		return { Locked = false, LockRemaining = 0, CooldownRemaining = 0 }
+	end
+	local now = os.clock()
+	if info.Locked then
+		return { Locked = true, LockRemaining = math.max(0, math.ceil(info.LockEnd - now)), CooldownRemaining = 0 }
+	end
+	return { Locked = false, LockRemaining = 0, CooldownRemaining = math.max(0, math.ceil(info.CooldownEnd - now)) }
+end
+
+-- Chama onIntruder(dono, invasor) para cada jogador estranho dentro de uma base
+function BaseService.Scan(onIntruder)
+	local now = os.clock()
+	for owner, info in pairs(bases) do
+		local found = {}
+		for _, p in ipairs(Workspace:GetPartBoundsInBox(info.ZoneCFrame, info.ZoneSize, overlap)) do
+			local model = p:FindFirstAncestorOfClass("Model")
+			local plr = model and Players:GetPlayerFromCharacter(model)
+			if plr and plr ~= owner then
+				found[plr] = true
+			end
+		end
+		local notices = lastNotice[owner]
+		if notices then
+			for plr in pairs(found) do
+				if now - (notices[plr] or -math.huge) >= Config.IntrusionNoticeCooldown then
+					notices[plr] = now
+					onIntruder(owner, plr)
+				end
+			end
+		end
+	end
+end
+
+return BaseService
+
+
+==================================================================
+ARQUIVO: 06_xXHubServer.server.lua
+==================================================================
+-- LOCAL: ServerScriptService > xXHubServer (Script)
+-- Filhos (ModuleScripts): BaseService, BrainrotService
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Shared = ReplicatedStorage:WaitForChild("HubShared")
+local Config = require(Shared:WaitForChild("Config"))
+local Remotes = require(Shared:WaitForChild("Remotes"))
+local BaseService = require(script:WaitForChild("BaseService"))
+local Brainrot = require(script:WaitForChild("BrainrotService"))
+
+local COOLDOWNS = {
+	Collect = 1,
+	ToggleLock = 0.5,
+	Teleport = 2,
+	Buy = 0.5,
+	RegisterIndex = 0.2,
+	RegisterAll = 1,
+}
+local lastUse = {}
+
+local function allowed(player, action)
+	local cd = COOLDOWNS[action]
+	if not cd then
+		return false
+	end
+	lastUse[player] = lastUse[player] or {}
+	local now = os.clock()
+	if now - (lastUse[player][action] or -math.huge) < cd then
+		return false
+	end
+	lastUse[player][action] = now
+	return true
+end
+
+local function money(n)
+	return string.format("$%d", math.floor(n))
+end
+
+local function notify(player, title, text, kind)
+	Remotes.Notify:FireClient(player, title, text, kind)
+end
+
+local function pushState(player)
+	local snap = Brainrot.Snapshot(player)
+	if snap then
+		snap.Base = BaseService.Status(player)
+		Remotes.State:FireClient(player, snap)
+	end
+end
+
+local function onPlayerAdded(player)
+	Brainrot.Init(player)
+	BaseService.Create(player)
+	task.delay(1, function()
+		if player.Parent then
+			notify(player, Config.HubName, "Base criada! Use o painel para gerenciar.", "success")
+			pushState(player)
+		end
+	end)
+end
+
+Players.PlayerAdded:Connect(onPlayerAdded)
+for _, player in ipairs(Players:GetPlayers()) do
+	task.spawn(onPlayerAdded, player)
+end
+
+Players.PlayerRemoving:Connect(function(player)
+	Brainrot.Remove(player)
+	BaseService.Remove(player)
+	lastUse[player] = nil
 end)
 
-repeat task.wait() until keyAprovada
+Remotes.Action.OnServerEvent:Connect(function(player, action, arg)
+	if typeof(action) ~= "string" or not allowed(player, action) then
+		return
+	end
 
--- ==================== TELA PRETA DE INTRO ====================
-local introGui = Instance.new("ScreenGui", PlayerGui)
-introGui.DisplayOrder = 9999
-introGui.ResetOnSpawn = false
+	if action == "Collect" then
+		local amount = Brainrot.Collect(player)
+		if arg ~= true then
+			if amount > 0 then
+				notify(player, "💵 Coleta", "Você coletou " .. money(amount) .. ".", "success")
+			else
+				notify(player, "💵 Coleta", "Nada para coletar ainda.", "warning")
+			end
+		end
+	elseif action == "ToggleLock" then
+		local ok, msg = BaseService.ToggleLock(player)
+		notify(player, "🛡️ Defesa", msg, ok and "success" or "warning")
+	elseif action == "Teleport" then
+		BaseService.Teleport(player)
+	elseif action == "Buy" then
+		local b, reason = Brainrot.Buy(player)
+		if b then
+			notify(player, "🧬 Novo brainrot", string.format("%s [%s] — %s/s", b.Name, b.Mutation, money(b.Income)), "success")
+		else
+			notify(player, "🧬 Compra", reason, "warning")
+		end
+	elseif action == "RegisterIndex" then
+		if typeof(arg) ~= "number" then
+			return
+		end
+		local ok, msg = Brainrot.RegisterIndex(player, math.floor(arg))
+		notify(player, "📖 Index", ok and (msg .. " registrado!") or msg, ok and "success" or "warning")
+	elseif action == "RegisterAll" then
+		local n = Brainrot.RegisterAll(player)
+		notify(player, "📖 Index", n > 0 and (n .. " registrado(s) na Index.") or "Nada novo para registrar.", n > 0 and "success" or "info")
+	end
 
-local fundoPreto = Instance.new("Frame", introGui)
-fundoPreto.Size = UDim2.new(1, 0, 1, 0)
-fundoPreto.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
-fundoPreto.BorderSizePixel = 0
+	pushState(player)
+end)
 
-local textoIntro = Instance.new("TextLabel", fundoPreto)
-textoIntro.Size = UDim2.new(1, 0, 1, 0)
-textoIntro.BackgroundTransparency = 1
-textoIntro.Text = "Lorenzo Hub"
-textoIntro.TextColor3 = Color3.fromRGB(255, 0, 0)
-textoIntro.TextSize = 80
-textoIntro.Font = Enum.Font.Code
+-- Loop de renda + envio de estado
+task.spawn(function()
+	local last = os.clock()
+	while true do
+		task.wait(Config.StateInterval)
+		local now = os.clock()
+		Brainrot.Tick(now - last)
+		last = now
+		for _, player in ipairs(Players:GetPlayers()) do
+			pushState(player)
+		end
+	end
+end)
 
-task.wait(2.5)
+-- Loop de detecção de invasão
+task.spawn(function()
+	while true do
+		task.wait(Config.IntrusionCheckInterval)
+		BaseService.Scan(function(owner, intruder)
+			Remotes.Intrusion:FireClient(owner, intruder.DisplayName)
+		end)
+	end
+end)
 
-for i = 0, 1, 0.05 do
-    fundoPreto.BackgroundTransparency = i
-    textoIntro.TextTransparency = i
-    task.wait(0.04)
+
+==================================================================
+ARQUIVO: 07_Theme.lua
+==================================================================
+-- LOCAL: StarterPlayer > StarterPlayerScripts > xXHub (LocalScript) > Theme (ModuleScript)
+local Theme = {
+	Background = Color3.fromRGB(8, 8, 8),
+	Panel = Color3.fromRGB(14, 14, 14),
+	Element = Color3.fromRGB(22, 22, 22),
+	Off = Color3.fromRGB(48, 48, 48),
+	Accent = Color3.fromRGB(0, 255, 120),
+	AccentDark = Color3.fromRGB(0, 110, 55),
+	Info = Color3.fromRGB(120, 255, 200),
+	Text = Color3.fromRGB(235, 255, 240),
+	SubText = Color3.fromRGB(140, 170, 150),
+	Danger = Color3.fromRGB(255, 60, 80),
+	Warning = Color3.fromRGB(255, 200, 0),
+	Font = Enum.Font.GothamBold,
+	FontRegular = Enum.Font.Gotham,
+	Tween = TweenInfo.new(0.2, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+}
+
+local function trim(s)
+	return (string.gsub(s, "%.0$", ""))
 end
-introGui:Destroy()
 
--- ==================== VARIÁVEIS PRINCIPAIS ====================
-local Pessoas = game:GetService("Players")
-local UIS = game:GetService("UserInputService")
-local RunService = game:GetService("RunService")
-local Workspace = game:GetService("Workspace")
-local Camera = Workspace.CurrentCamera
-local Mouse = p:GetMouse()
+function Theme.Money(n)
+	if n >= 1e9 then
+		return trim(string.format("$%.2f", n / 1e9)) .. "B"
+	elseif n >= 1e6 then
+		return trim(string.format("$%.2f", n / 1e6)) .. "M"
+	elseif n >= 1e3 then
+		return trim(string.format("$%.2f", n / 1e3)) .. "K"
+	end
+	return trim(string.format("$%.1f", n))
+end
 
-if p.PlayerGui:FindFirstChild("xX_XxHub") then
-    p.PlayerGui.xX_XxHub:Destroy()
+function Theme.Escape(s)
+	s = string.gsub(s, "&", "&amp;")
+	s = string.gsub(s, "<", "&lt;")
+	s = string.gsub(s, ">", "&gt;")
+	return s
+end
+
+return Theme
+
+
+==================================================================
+ARQUIVO: 08_Notify.lua
+==================================================================
+-- LOCAL: StarterPlayerScripts > xXHub (LocalScript) > Notify (ModuleScript)
+local TweenService = game:GetService("TweenService")
+local Theme = require(script.Parent.Theme)
+
+local Notify = { Enabled = true, Max = 4 }
+local container
+local active = {}
+local counter = 0
+
+local kindColors = {
+	success = Theme.Accent,
+	info = Theme.Info,
+	warning = Theme.Warning,
+	danger = Theme.Danger,
+}
+
+local function dismiss(wrapper)
+	if not wrapper or not wrapper.Parent or wrapper:GetAttribute("Closing") then
+		return
+	end
+	wrapper:SetAttribute("Closing", true)
+	local idx = table.find(active, wrapper)
+	if idx then
+		table.remove(active, idx)
+	end
+	local card = wrapper:FindFirstChild("Card")
+	if card then
+		local t = TweenService:Create(card, TweenInfo.new(0.25, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {
+			Position = UDim2.new(1, 40, 0, 0),
+		})
+		t.Completed:Once(function()
+			wrapper:Destroy()
+		end)
+		t:Play()
+	else
+		wrapper:Destroy()
+	end
+end
+
+function Notify.Init(gui)
+	container = Instance.new("Frame")
+	container.Name = "Notifications"
+	container.AnchorPoint = Vector2.new(1, 0)
+	container.Position = UDim2.new(1, -10, 0, 48)
+	container.Size = UDim2.new(0, 260, 1, -60)
+	container.BackgroundTransparency = 1
+	container.Parent = gui
+
+	local layout = Instance.new("UIListLayout")
+	layout.Padding = UDim.new(0, 6)
+	layout.SortOrder = Enum.SortOrder.LayoutOrder
+	layout.Parent = container
+end
+
+function Notify.Push(title, text, kind, duration)
+	if not Notify.Enabled or not container then
+		return
+	end
+	duration = duration or 4
+	local color = kindColors[kind or "info"] or Theme.Accent
+	counter += 1
+
+	local wrapper = Instance.new("Frame")
+	wrapper.Name = "Wrapper"
+	wrapper.Size = UDim2.new(1, 0, 0, 62)
+	wrapper.BackgroundTransparency = 1
+	wrapper.LayoutOrder = counter
+	wrapper.Parent = container
+
+	local card = Instance.new("Frame")
+	card.Name = "Card"
+	card.Size = UDim2.fromScale(1, 1)
+	card.Position = UDim2.new(1, 40, 0, 0)
+	card.BackgroundColor3 = Theme.Panel
+	card.BorderSizePixel = 0
+	card.Parent = wrapper
+	Instance.new("UICorner", card).CornerRadius = UDim.new(0, 8)
+	local stroke = Instance.new("UIStroke")
+	stroke.Color = color
+	stroke.Thickness = 1
+	stroke.Parent = card
+
+	local bar = Instance.new("Frame")
+	bar.Size = UDim2.new(0, 4, 1, -12)
+	bar.Position = UDim2.fromOffset(6, 6)
+	bar.BackgroundColor3 = color
+	bar.BorderSizePixel = 0
+	bar.Parent = card
+	Instance.new("UICorner", bar).CornerRadius = UDim.new(0, 2)
+
+	local titleLabel = Instance.new("TextLabel")
+	titleLabel.Size = UDim2.new(1, -24, 0, 20)
+	titleLabel.Position = UDim2.fromOffset(18, 4)
+	titleLabel.BackgroundTransparency = 1
+	titleLabel.Text = title
+	titleLabel.TextColor3 = color
+	titleLabel.Font = Theme.Font
+	titleLabel.TextSize = 14
+	titleLabel.TextXAlignment = Enum.TextXAlignment.Left
+	titleLabel.Parent = card
+
+	local body = Instance.new("TextLabel")
+	body.Size = UDim2.new(1, -24, 0, 34)
+	body.Position = UDim2.fromOffset(18, 24)
+	body.BackgroundTransparency = 1
+	body.Text = text
+	body.TextColor3 = Theme.Text
+	body.Font = Theme.FontRegular
+	body.TextSize = 12
+	body.TextWrapped = true
+	body.TextTruncate = Enum.TextTruncate.AtEnd
+	body.TextXAlignment = Enum.TextXAlignment.Left
+	body.TextYAlignment = Enum.TextYAlignment.Top
+	body.Parent = card
+
+	TweenService:Create(card, TweenInfo.new(0.3, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
+		Position = UDim2.new(0, 0, 0, 0),
+	}):Play()
+
+	table.insert(active, wrapper)
+	if #active > Notify.Max then
+		dismiss(active[1])
+	end
+	task.delay(duration, function()
+		dismiss(wrapper)
+	end)
+end
+
+return Notify
+
+
+==================================================================
+ARQUIVO: 09_Window.lua
+==================================================================
+-- LOCAL: StarterPlayerScripts > xXHub (LocalScript) > Window (ModuleScript)
+local TweenService = game:GetService("TweenService")
+local UserInputService = game:GetService("UserInputService")
+local Theme = require(script.Parent.Theme)
+
+local Window = {}
+Window.__index = Window
+local Tab = {}
+Tab.__index = Tab
+
+local function new(class, props, parent)
+	local inst = Instance.new(class)
+	for k, v in pairs(props) do
+		inst[k] = v
+	end
+	inst.Parent = parent
+	return inst
+end
+
+local function corner(inst, radius)
+	return new("UICorner", { CornerRadius = UDim.new(0, radius) }, inst)
+end
+
+local function stroke(inst, color, thickness)
+	return new("UIStroke", {
+		Color = color,
+		Thickness = thickness or 1,
+		ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
+	}, inst)
+end
+
+local function tween(inst, props, info)
+	local t = TweenService:Create(inst, info or Theme.Tween, props)
+	t:Play()
+	return t
+end
+
+local function safe(callback, ...)
+	if not callback then
+		return
+	end
+	local ok, err = pcall(callback, ...)
+	if not ok then
+		warn("[xX_Xx Hub] erro em callback: " .. tostring(err))
+	end
+end
+
+local function isPointer(input)
+	return input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch
+end
+
+local function isMove(input)
+	return input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch
+end
+
+------------------------------------------------------------------ Window
+
+function Window.new(gui, title)
+	local self = setmetatable({}, Window)
+	self.Tabs = {}
+	self.Visible = true
+
+	local camera = workspace.CurrentCamera
+	while not camera do
+		task.wait()
+		camera = workspace.CurrentCamera
+	end
+	local viewport = camera.ViewportSize
+	local width = math.clamp(viewport.X * 0.92, 300, 580)
+	local height = math.clamp(viewport.Y * 0.84, 240, 420)
+	local sidebarWidth = width < 420 and 84 or 110
+
+	local main = new("Frame", {
+		Name = "Main",
+		Size = UDim2.fromOffset(width, height),
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.5),
+		BackgroundColor3 = Theme.Background,
+		BorderSizePixel = 0,
+		ClipsDescendants = true,
+	}, gui)
+	corner(main, 10)
+	stroke(main, Theme.Accent, 1.5)
+	local scale = new("UIScale", { Scale = 0 }, main)
+
+	local bar = new("Frame", {
+		Name = "TitleBar",
+		Size = UDim2.new(1, 0, 0, 36),
+		BackgroundColor3 = Theme.Panel,
+		BorderSizePixel = 0,
+	}, main)
+	new("TextLabel", {
+		Size = UDim2.new(1, -50, 1, 0),
+		Position = UDim2.fromOffset(12, 0),
+		BackgroundTransparency = 1,
+		Text = title,
+		TextColor3 = Theme.Accent,
+		Font = Theme.Font,
+		TextSize = 16,
+		TextXAlignment = Enum.TextXAlignment.Left,
+	}, bar)
+	new("Frame", {
+		Size = UDim2.new(1, 0, 0, 1),
+		Position = UDim2.new(0, 0, 1, -1),
+		BackgroundColor3 = Theme.Accent,
+		BackgroundTransparency = 0.5,
+		BorderSizePixel = 0,
+	}, bar)
+	local minimize = new("TextButton", {
+		Size = UDim2.fromOffset(32, 26),
+		AnchorPoint = Vector2.new(1, 0.5),
+		Position = UDim2.new(1, -6, 0.5, 0),
+		BackgroundColor3 = Theme.Element,
+		Text = "–",
+		TextColor3 = Theme.Accent,
+		Font = Theme.Font,
+		TextSize = 18,
+		AutoButtonColor = false,
+	}, bar)
+	corner(minimize, 6)
+
+	local sidebar = new("ScrollingFrame", {
+		Name = "Sidebar",
+		Position = UDim2.fromOffset(0, 36),
+		Size = UDim2.new(0, sidebarWidth, 1, -36),
+		BackgroundColor3 = Theme.Panel,
+		BorderSizePixel = 0,
+		ScrollBarThickness = 0,
+		AutomaticCanvasSize = Enum.AutomaticSize.Y,
+		CanvasSize = UDim2.new(),
+	}, main)
+	new("UIListLayout", { Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder }, sidebar)
+	new("UIPadding", {
+		PaddingTop = UDim.new(0, 8),
+		PaddingLeft = UDim.new(0, 6),
+		PaddingRight = UDim.new(0, 6),
+	}, sidebar)
+
+	local content = new("Frame", {
+		Name = "Content",
+		Position = UDim2.new(0, sidebarWidth, 0, 36),
+		Size = UDim2.new(1, -sidebarWidth, 1, -36),
+		BackgroundTransparency = 1,
+	}, main)
+
+	-- Botão flutuante (abrir/fechar) — funciona no toque
+	local float = new("TextButton", {
+		Name = "FloatingToggle",
+		Size = UDim2.fromOffset(44, 44),
+		Position = UDim2.new(0, 10, 0.5, -22),
+		BackgroundColor3 = Theme.Background,
+		Text = "xX",
+		TextColor3 = Theme.Accent,
+		Font = Theme.Font,
+		TextSize = 16,
+		AutoButtonColor = false,
+	}, gui)
+	corner(float, 22)
+	stroke(float, Theme.Accent, 1.5)
+
+	self.Gui, self.Main, self.Scale, self.Sidebar, self.Content = gui, main, scale, sidebar, content
+
+	-- Arrastar (mouse e toque)
+	local dragging, dragStart, startPos, dragInput = false, nil, nil, nil
+	bar.InputBegan:Connect(function(input)
+		if isPointer(input) then
+			dragging = true
+			dragStart = input.Position
+			startPos = main.Position
+			input.Changed:Connect(function()
+				if input.UserInputState == Enum.UserInputState.End then
+					dragging = false
+				end
+			end)
+		end
+	end)
+	bar.InputChanged:Connect(function(input)
+		if isMove(input) then
+			dragInput = input
+		end
+	end)
+	UserInputService.InputChanged:Connect(function(input)
+		if dragging and input == dragInput then
+			local d = input.Position - dragStart
+			main.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + d.X, startPos.Y.Scale, startPos.Y.Offset + d.Y)
+		end
+	end)
+
+	float.Activated:Connect(function()
+		self:SetVisible(not self.Visible)
+	end)
+	minimize.Activated:Connect(function()
+		self:SetVisible(false)
+	end)
+
+	self:SetVisible(true)
+	return self
+end
+
+function Window:SetVisible(visible)
+	self.Visible = visible
+	if visible then
+		self.Main.Visible = true
+		tween(self.Scale, { Scale = 1 }, TweenInfo.new(0.28, Enum.EasingStyle.Back, Enum.EasingDirection.Out))
+	else
+		local t = tween(self.Scale, { Scale = 0 }, TweenInfo.new(0.18, Enum.EasingStyle.Quad, Enum.EasingDirection.In))
+		t.Completed:Once(function()
+			if not self.Visible then
+				self.Main.Visible = false
+			end
+		end)
+	end
+end
+
+function Window:Center()
+	self.Main.Position = UDim2.fromScale(0.5, 0.5)
+end
+
+function Window:Select(tab)
+	for _, t in ipairs(self.Tabs) do
+		local on = t == tab
+		t.Page.Visible = on
+		tween(t.Button, { BackgroundColor3 = on and Theme.AccentDark or Theme.Element })
+		t.Button.TextColor3 = on and Theme.Text or Theme.SubText
+	end
+end
+
+function Window:AddTab(name)
+	local tab = setmetatable({ Count = 0 }, Tab)
+	tab.Button = new("TextButton", {
+		Size = UDim2.new(1, 0, 0, 38),
+		BackgroundColor3 = Theme.Element,
+		Text = name,
+		TextColor3 = Theme.SubText,
+		Font = Theme.Font,
+		TextSize = 12,
+		TextWrapped = true,
+		AutoButtonColor = false,
+		LayoutOrder = #self.Tabs + 1,
+	}, self.Sidebar)
+	corner(tab.Button, 6)
+
+	tab.Page = new("ScrollingFrame", {
+		Size = UDim2.fromScale(1, 1),
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+		ScrollBarThickness = 3,
+		ScrollBarImageColor3 = Theme.Accent,
+		AutomaticCanvasSize = Enum.AutomaticSize.Y,
+		CanvasSize = UDim2.new(),
+		Visible = false,
+	}, self.Content)
+	new("UIListLayout", { Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder }, tab.Page)
+	new("UIPadding", {
+		PaddingTop = UDim.new(0, 8),
+		PaddingBottom = UDim.new(0, 8),
+		PaddingLeft = UDim.new(0, 8),
+		PaddingRight = UDim.new(0, 10),
+	}, tab.Page)
+
+	table.insert(self.Tabs, tab)
+	tab.Button.Activated:Connect(function()
+		self:Select(tab)
+	end)
+	if #self.Tabs == 1 then
+		self:Select(tab)
+	end
+	return tab
+end
+
+------------------------------------------------------------------ Tab
+
+function Tab:_order()
+	self.Count += 1
+	return self.Count
+end
+
+function Tab:Section(text)
+	new("TextLabel", {
+		Size = UDim2.new(1, 0, 0, 20),
+		BackgroundTransparency = 1,
+		Text = string.upper(text),
+		TextColor3 = Theme.Accent,
+		Font = Theme.Font,
+		TextSize = 12,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		LayoutOrder = self:_order(),
+	}, self.Page)
+end
+
+function Tab:Label(text)
+	local row = new("Frame", {
+		Size = UDim2.new(1, 0, 0, 0),
+		AutomaticSize = Enum.AutomaticSize.Y,
+		BackgroundColor3 = Theme.Element,
+		BorderSizePixel = 0,
+		LayoutOrder = self:_order(),
+	}, self.Page)
+	corner(row, 6)
+	new("UIPadding", {
+		PaddingTop = UDim.new(0, 8),
+		PaddingBottom = UDim.new(0, 8),
+		PaddingLeft = UDim.new(0, 10),
+		PaddingRight = UDim.new(0, 10),
+	}, row)
+	local label = new("TextLabel", {
+		Size = UDim2.new(1, 0, 0, 0),
+		AutomaticSize = Enum.AutomaticSize.Y,
+		BackgroundTransparency = 1,
+		Text = text,
+		RichText = true,
+		TextWrapped = true,
+		TextColor3 = Theme.Text,
+		Font = Theme.FontRegular,
+		TextSize = 13,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		TextYAlignment = Enum.TextYAlignment.Top,
+	}, row)
+	return {
+		Instance = row,
+		Set = function(t)
+			label.Text = t
+		end,
+	}
+end
+
+function Tab:Button(text, callback)
+	local btn = new("TextButton", {
+		Size = UDim2.new(1, 0, 0, 38),
+		BackgroundColor3 = Theme.Element,
+		Text = text,
+		TextColor3 = Theme.Text,
+		Font = Theme.Font,
+		TextSize = 13,
+		TextWrapped = true,
+		AutoButtonColor = false,
+		LayoutOrder = self:_order(),
+	}, self.Page)
+	corner(btn, 6)
+	stroke(btn, Theme.AccentDark, 1)
+	btn.Activated:Connect(function()
+		btn.BackgroundColor3 = Theme.AccentDark
+		tween(btn, { BackgroundColor3 = Theme.Element })
+		safe(callback)
+	end)
+	return {
+		Instance = btn,
+		SetText = function(t)
+			btn.Text = t
+		end,
+	}
+end
+
+function Tab:Toggle(text, default, callback)
+	local row = new("TextButton", {
+		Size = UDim2.new(1, 0, 0, 40),
+		BackgroundColor3 = Theme.Element,
+		Text = "",
+		AutoButtonColor = false,
+		LayoutOrder = self:_order(),
+	}, self.Page)
+	corner(row, 6)
+	new("TextLabel", {
+		Size = UDim2.new(1, -66, 1, 0),
+		Position = UDim2.fromOffset(10, 0),
+		BackgroundTransparency = 1,
+		Text = text,
+		TextColor3 = Theme.Text,
+		Font = Theme.FontRegular,
+		TextSize = 13,
+		TextWrapped = true,
+		TextXAlignment = Enum.TextXAlignment.Left,
+	}, row)
+	local track = new("Frame", {
+		Size = UDim2.fromOffset(46, 22),
+		AnchorPoint = Vector2.new(1, 0.5),
+		Position = UDim2.new(1, -10, 0.5, 0),
+		BackgroundColor3 = Theme.Off,
+		BorderSizePixel = 0,
+	}, row)
+	corner(track, 11)
+	local knob = new("Frame", {
+		Size = UDim2.fromOffset(18, 18),
+		AnchorPoint = Vector2.new(0, 0.5),
+		Position = UDim2.new(0, 2, 0.5, 0),
+		BackgroundColor3 = Theme.Text,
+		BorderSizePixel = 0,
+	}, track)
+	corner(knob, 9)
+
+	local state = default and true or false
+	local function render(animate)
+		local pos = state and UDim2.new(1, -20, 0.5, 0) or UDim2.new(0, 2, 0.5, 0)
+		local col = state and Theme.Accent or Theme.Off
+		if animate then
+			tween(knob, { Position = pos })
+			tween(track, { BackgroundColor3 = col })
+		else
+			knob.Position = pos
+			track.BackgroundColor3 = col
+		end
+	end
+	render(false)
+
+	local obj = {}
+	function obj.Set(v, silent)
+		state = v and true or false
+		render(true)
+		if not silent then
+			safe(callback, state)
+		end
+	end
+	function obj.Get()
+		return state
+	end
+	row.Activated:Connect(function()
+		obj.Set(not state)
+	end)
+	return obj
+end
+
+function Tab:Slider(text, min, max, default, callback, suffix)
+	suffix = suffix or ""
+	local row = new("Frame", {
+		Size = UDim2.new(1, 0, 0, 52),
+		BackgroundColor3 = Theme.Element,
+		BorderSizePixel = 0,
+		LayoutOrder = self:_order(),
+	}, self.Page)
+	corner(row, 6)
+	local label = new("TextLabel", {
+		Size = UDim2.new(1, -20, 0, 20),
+		Position = UDim2.fromOffset(10, 4),
+		BackgroundTransparency = 1,
+		TextColor3 = Theme.Text,
+		Font = Theme.FontRegular,
+		TextSize = 13,
+		TextXAlignment = Enum.TextXAlignment.Left,
+	}, row)
+	local hit = new("TextButton", {
+		Size = UDim2.new(1, -20, 0, 24),
+		Position = UDim2.fromOffset(10, 24),
+		BackgroundTransparency = 1,
+		Text = "",
+		AutoButtonColor = false,
+	}, row)
+	local bar = new("Frame", {
+		Size = UDim2.new(1, 0, 0, 6),
+		AnchorPoint = Vector2.new(0, 0.5),
+		Position = UDim2.fromScale(0, 0.5),
+		BackgroundColor3 = Theme.Off,
+		BorderSizePixel = 0,
+	}, hit)
+	corner(bar, 3)
+	local fill = new("Frame", {
+		Size = UDim2.fromScale(0, 1),
+		BackgroundColor3 = Theme.Accent,
+		BorderSizePixel = 0,
+	}, bar)
+	corner(fill, 3)
+	local knob = new("Frame", {
+		Size = UDim2.fromOffset(14, 14),
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0, 0.5),
+		BackgroundColor3 = Theme.Text,
+		BorderSizePixel = 0,
+	}, bar)
+	corner(knob, 7)
+
+	local value = math.clamp(default, min, max)
+	local function render()
+		local a = (value - min) / (max - min)
+		fill.Size = UDim2.fromScale(a, 1)
+		knob.Position = UDim2.fromScale(a, 0.5)
+		label.Text = text .. ": " .. tostring(value) .. suffix
+	end
+	render()
+
+	local dragging = false
+	local function setFromX(x)
+		local rel = math.clamp((x - bar.AbsolutePosition.X) / math.max(bar.AbsoluteSize.X, 1), 0, 1)
+		local v = math.floor(min + (max - min) * rel + 0.5)
+		if v ~= value then
+			value = v
+			render()
+			safe(callback, value)
+		end
+	end
+	hit.InputBegan:Connect(function(input)
+		if isPointer(input) then
+			dragging = true
+			setFromX(input.Position.X)
+		end
+	end)
+	UserInputService.InputChanged:Connect(function(input)
+		if dragging and isMove(input) then
+			setFromX(input.Position.X)
+		end
+	end)
+	UserInputService.InputEnded:Connect(function(input)
+		if isPointer(input) then
+			dragging = false
+		end
+	end)
+
+	return {
+		Get = function()
+			return value
+		end,
+	}
+end
+
+function Tab:Selector(text, options, default, callback)
+	local holder = new("Frame", {
+		Size = UDim2.new(1, 0, 0, 0),
+		AutomaticSize = Enum.AutomaticSize.Y,
+		BackgroundColor3 = Theme.Element,
+		BorderSizePixel = 0,
+		LayoutOrder = self:_order(),
+	}, self.Page)
+	corner(holder, 6)
+	new("UIPadding", {
+		PaddingTop = UDim.new(0, 8),
+		PaddingBottom = UDim.new(0, 8),
+		PaddingLeft = UDim.new(0, 8),
+		PaddingRight = UDim.new(0, 8),
+	}, holder)
+	new("UIListLayout", { Padding = UDim.new(0, 4), SortOrder = Enum.SortOrder.LayoutOrder }, holder)
+	new("TextLabel", {
+		Size = UDim2.new(1, 0, 0, 18),
+		BackgroundTransparency = 1,
+		Text = text,
+		TextColor3 = Theme.Text,
+		Font = Theme.FontRegular,
+		TextSize = 13,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		LayoutOrder = 0,
+	}, holder)
+
+	local buttons = {}
+	local selected = default or 1
+	local function render()
+		for i, b in ipairs(buttons) do
+			local on = i == selected
+			tween(b, { BackgroundColor3 = on and Theme.AccentDark or Theme.Panel })
+			b.TextColor3 = on and Theme.Text or Theme.SubText
+		end
+	end
+	for i, opt in ipairs(options) do
+		local b = new("TextButton", {
+			Size = UDim2.new(1, 0, 0, 32),
+			BackgroundColor3 = Theme.Panel,
+			Text = opt,
+			TextColor3 = Theme.SubText,
+			Font = Theme.FontRegular,
+			TextSize = 13,
+			TextWrapped = true,
+			AutoButtonColor = false,
+			LayoutOrder = i,
+		}, holder)
+		corner(b, 5)
+		b.Activated:Connect(function()
+			selected = i
+			render()
+			safe(callback, i, opt)
+		end)
+		buttons[i] = b
+	end
+	render()
+
+	return {
+		Get = function()
+			return selected
+		end,
+		Set = function(i)
+			selected = i
+			render()
+			safe(callback, i, options[i])
+		end,
+	}
+end
+
+return Window
+
+
+==================================================================
+ARQUIVO: 10_PlayerTab.lua
+==================================================================
+-- LOCAL: StarterPlayerScripts > xXHub (LocalScript) > PlayerTab (ModuleScript)
+-- 100% cliente: não depende do servidor.
+local Players = game:GetService("Players")
+local Theme = require(script.Parent.Theme)
+
+local PlayerTab = {}
+
+function PlayerTab.Init(window, Notify)
+	local localPlayer = Players.LocalPlayer
+	local tab = window:AddTab("👥 Player")
+
+	local settings = {
+		ESP = true,
+		Names = true,
+		Distance = true,
+		Highlight = false,
+		MaxDistance = 500,
+		Alert = true,
+		AlertRadius = 40,
+	}
+	local tags = {}
+	local alerted = {}
+
+	tab:Section("Identificação")
+	tab:Toggle("Identificar jogadores (ESP)", true, function(v)
+		settings.ESP = v
+	end)
+	tab:Toggle("Mostrar nomes", true, function(v)
+		settings.Names = v
+	end)
+	tab:Toggle("Mostrar distância", true, function(v)
+		settings.Distance = v
+	end)
+	tab:Toggle("Contorno (Highlight)", false, function(v)
+		settings.Highlight = v
+	end)
+	tab:Slider("Distância máxima", 50, 1000, 500, function(v)
+		settings.MaxDistance = v
+	end, " studs")
+
+	tab:Section("Alertas")
+	tab:Toggle("Alertar jogadores próximos", true, function(v)
+		settings.Alert = v
+	end)
+	tab:Slider("Raio de alerta", 10, 150, 40, function(v)
+		settings.AlertRadius = v
+	end, " studs")
+
+	tab:Section("Mais próximos")
+	local nearby = tab:Label("Nenhum jogador por perto.")
+
+	local function removeTag(plr)
+		local tag = tags[plr]
+		if tag then
+			if tag.Gui then
+				tag.Gui:Destroy()
+			end
+			if tag.Highlight then
+				tag.Highlight:Destroy()
+			end
+			tags[plr] = nil
+		end
+	end
+
+	local function ensureTag(plr)
+		local character = plr.Character
+		local head = character and character:FindFirstChild("Head")
+		if not head then
+			removeTag(plr)
+			return nil
+		end
+		local tag = tags[plr]
+		if tag and tag.Head == head and tag.Gui.Parent then
+			return tag
+		end
+		removeTag(plr)
+
+		local gui = Instance.new("BillboardGui")
+		gui.Name = "xXTag"
+		gui.Adornee = head
+		gui.AlwaysOnTop = true
+		gui.Size = UDim2.fromOffset(160, 34)
+		gui.StudsOffset = Vector3.new(0, 2.6, 0)
+
+		local label = Instance.new("TextLabel")
+		label.Size = UDim2.fromScale(1, 1)
+		label.BackgroundTransparency = 1
+		label.TextColor3 = Theme.Accent
+		label.TextStrokeColor3 = Color3.new(0, 0, 0)
+		label.TextStrokeTransparency = 0.3
+		label.Font = Theme.Font
+		label.TextSize = 13
+		label.TextWrapped = true
+		label.Parent = gui
+		gui.Parent = head
+
+		local hl = Instance.new("Highlight")
+		hl.Name = "xXHighlight"
+		hl.FillColor = Theme.Accent
+		hl.OutlineColor = Theme.Accent
+		hl.FillTransparency = 0.75
+		hl.Enabled = false
+		hl.Adornee = character
+		hl.Parent = character
+
+		tag = { Head = head, Gui = gui, Label = label, Highlight = hl }
+		tags[plr] = tag
+		return tag
+	end
+
+	local function step()
+		local myChar = localPlayer.Character
+		local myRoot = myChar and myChar:FindFirstChild("HumanoidRootPart")
+		local list = {}
+
+		for _, plr in ipairs(Players:GetPlayers()) do
+			if plr ~= localPlayer then
+				local tag = ensureTag(plr)
+				local root = plr.Character and plr.Character:FindFirstChild("HumanoidRootPart")
+				if tag and root and myRoot then
+					local dist = (root.Position - myRoot.Position).Magnitude
+					local visible = settings.ESP and dist <= settings.MaxDistance
+					tag.Gui.Enabled = visible
+					tag.Highlight.Enabled = visible and settings.Highlight
+
+					local parts = {}
+					if settings.Names then
+						table.insert(parts, plr.DisplayName)
+					end
+					if settings.Distance then
+						table.insert(parts, math.floor(dist) .. " studs")
+					end
+					tag.Label.Text = table.concat(parts, "\n")
+					table.insert(list, { Name = plr.DisplayName, Dist = dist })
+
+					if settings.Alert and dist <= settings.AlertRadius then
+						if not alerted[plr] then
+							alerted[plr] = true
+							Notify.Push("⚠️ Jogador próximo", plr.DisplayName .. " está a " .. math.floor(dist) .. " studs.", "warning", 4)
+						end
+					elseif not settings.Alert or dist > settings.AlertRadius + 10 then
+						alerted[plr] = nil
+					end
+				elseif tag then
+					tag.Gui.Enabled = false
+					tag.Highlight.Enabled = false
+				end
+			end
+		end
+
+		table.sort(list, function(a, b)
+			return a.Dist < b.Dist
+		end)
+		local lines = {}
+		for i = 1, math.min(5, #list) do
+			lines[i] = string.format("%d. %s — <font color='#00FF78'>%d studs</font>", i, Theme.Escape(list[i].Name), math.floor(list[i].Dist))
+		end
+		nearby.Set(#lines > 0 and table.concat(lines, "\n") or "Nenhum jogador por perto.")
+	end
+
+	Players.PlayerRemoving:Connect(function(plr)
+		removeTag(plr)
+		alerted[plr] = nil
+	end)
+
+	task.spawn(function()
+		while true do
+			task.wait(0.25)
+			local ok, err = pcall(step)
+			if not ok then
+				warn("[xX_Xx Hub] PlayerTab: " .. tostring(err))
+			end
+		end
+	end)
+
+	return {}
+end
+
+return PlayerTab
+
+
+==================================================================
+ARQUIVO: 11_DefenseTab.lua
+==================================================================
+-- LOCAL: StarterPlayerScripts > xXHub (LocalScript) > DefenseTab (ModuleScript)
+-- Depende do SERVIDOR: detecção de invasão e travar a base (BaseService).
+local Config = require(game:GetService("ReplicatedStorage"):WaitForChild("HubShared"):WaitForChild("Config"))
+local Theme = require(script.Parent.Theme)
+
+local DefenseTab = {}
+
+function DefenseTab.Init(window, Notify, Remotes)
+	local tab = window:AddTab("🛡️ Defesa")
+	local cfg = { Alerts = true, AutoLock = false }
+	local lastState
+	local entries = {}
+
+	tab:Section("Status da base")
+	local status = tab:Label("Aguardando servidor...")
+	local lockBtn = tab:Button("🔒 Travar base", function()
+		Remotes.Action:FireServer("ToggleLock")
+	end)
+	tab:Button("🏠 Ir para minha base", function()
+		Remotes.Action:FireServer("Teleport")
+	end)
+
+	tab:Section("Alertas")
+	tab:Toggle("Alertas de invasão", true, function(v)
+		cfg.Alerts = v
+	end)
+	tab:Toggle("Travar automaticamente ao detectar invasor", false, function(v)
+		cfg.AutoLock = v
+	end)
+
+	tab:Section("Últimas invasões")
+	local log = tab:Label("Nenhuma invasão registrada.")
+
+	Remotes.Intrusion.OnClientEvent:Connect(function(name)
+		if typeof(name) ~= "string" then
+			return
+		end
+		table.insert(entries, 1, os.date("%H:%M:%S") .. " — " .. Theme.Escape(name))
+		while #entries > 6 do
+			table.remove(entries)
+		end
+		log.Set(table.concat(entries, "\n"))
+
+		if cfg.Alerts then
+			Notify.Push("🚨 Invasão detectada", name .. " entrou na sua base!", "danger", 6)
+		end
+		local base = lastState and lastState.Base
+		if cfg.AutoLock and base and not base.Locked and base.CooldownRemaining == 0 then
+			Remotes.Action:FireServer("ToggleLock")
+		end
+	end)
+
+	return {
+		OnState = function(state)
+			lastState = state
+			local b = state.Base
+			if not b then
+				return
+			end
+			if b.Locked then
+				status.Set(string.format("🔒 <b>Base travada</b> — %ds restantes", b.LockRemaining))
+				lockBtn.SetText("🔓 Destravar base")
+			elseif b.CooldownRemaining > 0 then
+				status.Set(string.format("🟢 <b>Base aberta</b> — recarga: %ds", b.CooldownRemaining))
+				lockBtn.SetText(string.format("⏳ Recarga (%ds)", b.CooldownRemaining))
+			else
+				status.Set("🟢 <b>Base aberta</b> e monitorada.")
+				lockBtn.SetText(string.format("🔒 Travar base (%ds)", Config.LockDuration))
+			end
+		end,
+	}
+end
+
+return DefenseTab
+
+
+==================================================================
+ARQUIVO: 12_BrainrotTab.lua
+==================================================================
+-- LOCAL: StarterPlayerScripts > xXHub (LocalScript) > BrainrotTab (ModuleScript)
+-- Os dados (renda, mutação, Index) vêm do SERVIDOR (BrainrotService).
+local Theme = require(script.Parent.Theme)
+
+local BrainrotTab = {}
+
+local PRIORITIES = {
+	"💰 Maior renda por segundo",
+	"✨ Melhor mutação + rendimento",
+	"📖 Ainda fora da Index",
+}
+
+local function ranked(list, priority)
+	local pool = {}
+	for _, b in ipairs(list) do
+		if priority ~= 3 or not b.Indexed then
+			table.insert(pool, b)
+		end
+	end
+	table.sort(pool, function(a, b)
+		if priority == 2 and a.Multiplier ~= b.Multiplier then
+			return a.Multiplier > b.Multiplier
+		end
+		if a.Income ~= b.Income then
+			return a.Income > b.Income
+		end
+		return a.Id < b.Id
+	end)
+	return pool
+end
+
+local function describe(b)
+	return string.format(
+		"<b>%s</b> [%s] • %s/s%s",
+		Theme.Escape(b.Name),
+		Theme.Escape(b.Mutation),
+		Theme.Money(b.Income),
+		b.Indexed and "" or "  📖"
+	)
+end
+
+function BrainrotTab.Init(window, Notify, Remotes)
+	local tab = window:AddTab("💎 Brainrot")
+	local priority = 1
+	local state
+	local render
+
+	tab:Section("Prioridade")
+	tab:Selector("O que priorizar?", PRIORITIES, 1, function(i)
+		priority = i
+		render()
+	end)
+
+	tab:Section("Melhores do momento")
+	local summary = tab:Label("Aguardando dados...")
+
+	tab:Section("Ranking da prioridade ativa")
+	local ranking = tab:Label("-")
+
+	tab:Section("Ações")
+	tab:Button("📖 Registrar o recomendado na Index", function()
+		if not state then
+			return
+		end
+		local top = ranked(state.Brainrots, priority)[1]
+		if not top then
+			Notify.Push("Brainrot", "Nada encontrado para essa prioridade.", "warning")
+		elseif top.Indexed then
+			Notify.Push("Index", top.Name .. " [" .. top.Mutation .. "] já está na Index.", "info")
+		else
+			Remotes.Action:FireServer("RegisterIndex", top.Id)
+		end
+	end)
+	tab:Button("📚 Registrar todos na Index", function()
+		Remotes.Action:FireServer("RegisterAll")
+	end)
+	tab:Label("📖 = combinação (brainrot + mutação) ainda não registrada na Index.")
+
+	render = function()
+		if not state then
+			return
+		end
+		local list = state.Brainrots
+		if #list == 0 then
+			summary.Set("Você não tem brainrots.")
+			ranking.Set("-")
+			return
+		end
+		local a = ranked(list, 1)[1]
+		local b = ranked(list, 2)[1]
+		local c = ranked(list, 3)[1]
+		summary.Set(string.format(
+			"💰 <b>Mais $/s:</b> %s\n✨ <b>Melhor mutação:</b> %s\n📖 <b>Fora da Index:</b> %s",
+			describe(a),
+			describe(b),
+			c and describe(c) or "nenhum — Index completa!"
+		))
+		local top = ranked(list, priority)
+		local lines = {}
+		for i = 1, math.min(5, #top) do
+			lines[i] = string.format("%d. %s", i, describe(top[i]))
+		end
+		ranking.Set(#lines > 0 and table.concat(lines, "\n") or "Nenhum brainrot nessa categoria.")
+	end
+
+	return {
+		OnState = function(s)
+			state = s
+			render()
+		end,
+	}
+end
+
+return BrainrotTab
+
+
+==================================================================
+ARQUIVO: 13_AutomationTab.lua
+==================================================================
+-- LOCAL: StarterPlayerScripts > xXHub (LocalScript) > AutomationTab (ModuleScript)
+-- Automatiza ações PERMITIDAS do seu jogo. Toda ação é validada pelo SERVIDOR (cooldowns/regras).
+local Theme = require(script.Parent.Theme)
+
+local AutomationTab = {}
+
+function AutomationTab.Init(window, Notify, Remotes)
+	local tab = window:AddTab("⚡ Automação")
+	local state
+	local cfg = {
+		AutoCollect = false,
+		CollectEvery = 5,
+		AutoBuy = false,
+		Reserve = 500,
+		AutoIndex = false,
+		Opportunities = true,
+		PendingAlert = 1000,
+	}
+	local flags = { Afford = false, Pending = false, Index = false }
+
+	tab:Section("Monitor de coleta")
+	local monitor = tab:Label("Aguardando servidor...")
+
+	tab:Section("Atalhos")
+	tab:Button("💵 Coletar agora", function()
+		Remotes.Action:FireServer("Collect")
+	end)
+	tab:Button("🧬 Comprar brainrot", function()
+		Remotes.Action:FireServer("Buy")
+	end)
+	tab:Button("🏠 Ir para a base", function()
+		Remotes.Action:FireServer("Teleport")
+	end)
+	tab:Button("📚 Registrar todos na Index", function()
+		Remotes.Action:FireServer("RegisterAll")
+	end)
+	tab:Button("🔒 Travar / destravar base", function()
+		Remotes.Action:FireServer("ToggleLock")
+	end)
+
+	tab:Section("Automação")
+	tab:Toggle("Auto-coletar", false, function(v)
+		cfg.AutoCollect = v
+	end)
+	tab:Slider("Intervalo de coleta", 2, 30, 5, function(v)
+		cfg.CollectEvery = v
+	end, "s")
+	tab:Toggle("Auto-comprar brainrot", false, function(v)
+		cfg.AutoBuy = v
+	end)
+	tab:Slider("Reserva mínima de dinheiro", 0, 5000, 500, function(v)
+		cfg.Reserve = v
+	end, "")
+	tab:Toggle("Auto-registrar na Index", false, function(v)
+		cfg.AutoIndex = v
+	end)
+
+	tab:Section("Alertas de oportunidade")
+	tab:Toggle("Avisar oportunidades", true, function(v)
+		cfg.Opportunities = v
+	end)
+	tab:Slider("Avisar quando pendente ≥", 100, 5000, 1000, function(v)
+		cfg.PendingAlert = v
+	end, "")
+
+	local function unindexedCount()
+		local n = 0
+		for _, b in ipairs(state.Brainrots) do
+			if not b.Indexed then
+				n += 1
+			end
+		end
+		return n
+	end
+
+	local function checkOpportunities()
+		if not cfg.Opportunities then
+			return
+		end
+		local canBuy = state.Cash >= state.BuyCost and #state.Brainrots < state.Capacity
+		if canBuy and not flags.Afford then
+			flags.Afford = true
+			Notify.Push("💡 Oportunidade", "Você pode comprar um novo brainrot!", "info")
+		elseif not canBuy then
+			flags.Afford = false
+		end
+
+		local pendingHigh = state.Pending >= cfg.PendingAlert
+		if pendingHigh and not flags.Pending then
+			flags.Pending = true
+			Notify.Push("💡 Oportunidade", "Pendente: " .. Theme.Money(state.Pending) .. " — hora de coletar.", "info")
+		elseif not pendingHigh then
+			flags.Pending = false
+		end
+
+		local hasUnindexed = unindexedCount() > 0
+		if hasUnindexed and not flags.Index then
+			flags.Index = true
+			Notify.Push("💡 Oportunidade", "Há brainrots que ainda não estão na Index.", "info")
+		elseif not hasUnindexed then
+			flags.Index = false
+		end
+	end
+
+	-- Loop de automação
+	task.spawn(function()
+		local lastCollect, lastBuy = 0, 0
+		while true do
+			task.wait(0.5)
+			if state then
+				local now = os.clock()
+				if cfg.AutoCollect and state.Pending > 0 and now - lastCollect >= cfg.CollectEvery then
+					lastCollect = now
+					Remotes.Action:FireServer("Collect", true) -- true = silencioso
+				end
+				if
+					cfg.AutoBuy
+					and now - lastBuy >= 1
+					and state.Cash - state.BuyCost >= cfg.Reserve
+					and #state.Brainrots < state.Capacity
+				then
+					lastBuy = now
+					Remotes.Action:FireServer("Buy")
+				end
+				if cfg.AutoIndex then
+					for _, b in ipairs(state.Brainrots) do
+						if not b.Indexed then
+							Remotes.Action:FireServer("RegisterIndex", b.Id)
+							break
+						end
+					end
+				end
+			end
+		end
+	end)
+
+	return {
+		OnState = function(s)
+			state = s
+			monitor.Set(string.format(
+				"💵 <b>Dinheiro:</b> %s\n⏳ <b>Pendente:</b> %s\n📈 <b>Renda:</b> %s/s\n🧠 <b>Brainrots:</b> %d/%d\n📦 <b>Total coletado:</b> %s",
+				Theme.Money(s.Cash),
+				Theme.Money(s.Pending),
+				Theme.Money(s.IncomePerSecond),
+				#s.Brainrots,
+				s.Capacity,
+				Theme.Money(s.TotalCollected)
+			))
+			checkOpportunities()
+		end,
+	}
+end
+
+return AutomationTab
+
+
+==================================================================
+ARQUIVO: 14_xXHub.client.lua
+==================================================================
+-- LOCAL: StarterPlayer > StarterPlayerScripts > xXHub (LocalScript)
+-- Filhos (ModuleScripts): Theme, Notify, Window, PlayerTab, DefenseTab, BrainrotTab, AutomationTab
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local UserInputService = game:GetService("UserInputService")
+
+local player = Players.LocalPlayer
+local playerGui = player:WaitForChild("PlayerGui")
+
+local Shared = ReplicatedStorage:WaitForChild("HubShared")
+local Config = require(Shared:WaitForChild("Config"))
+local Remotes = require(Shared:WaitForChild("Remotes"))
+
+local Notify = require(script:WaitForChild("Notify"))
+local Window = require(script:WaitForChild("Window"))
+local PlayerTab = require(script:WaitForChild("PlayerTab"))
+local DefenseTab = require(script:WaitForChild("DefenseTab"))
+local BrainrotTab = require(script:WaitForChild("BrainrotTab"))
+local AutomationTab = require(script:WaitForChild("AutomationTab"))
+
+local old = playerGui:FindFirstChild("xXHub")
+if old then
+	old:Destroy()
 end
 
 local gui = Instance.new("ScreenGui")
-gui.Name = "xX_XxHub"
+gui.Name = "xXHub"
 gui.ResetOnSpawn = false
-gui.Parent = p:WaitForChild("PlayerGui")
+gui.IgnoreGuiInset = true
+gui.DisplayOrder = 100
+gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+gui.Parent = playerGui
 
-local function addCorner(parent, radius)
-    local corner = Instance.new("UICorner")
-    corner.CornerRadius = UDim.new(0, radius or 8)
-    corner.Parent = parent
-    return corner
-end
+Notify.Init(gui)
+local window = Window.new(gui, Config.HubName)
 
--- ==================== VARIÁVEIS DE ESTADO ====================
-local ws = 16
-local jp = 50
-local hitboxSize = 2 
+local handlers = {
+	PlayerTab.Init(window, Notify),
+	DefenseTab.Init(window, Notify, Remotes),
+	BrainrotTab.Init(window, Notify, Remotes),
+	AutomationTab.Init(window, Notify, Remotes),
+}
 
-local infJumpAtivo = false
-local noclipAtivo = false
-local flyAtivo = false
-local touchFlingAtivo = false
-local espAtivo = false
-local espLineAtivo = false
-local travarServeAtivo = false
-local transparenciaAtiva = false
-local invisivelAtivo = false
-local rgbBonecoAtivo = false
-local painelRgbAtivo = true 
-local corPainelAtual = Color3.fromRGB(255, 0, 0)
-local espectandoAtivo = false
-local aimbotAtivo = false
-local aimbotParteAlvo = "Head"
-local walkFlingAtivado = false
-local conexaoWalkFling = nil
-
-local teclaAtalho = nil
-local aguardandoTecla = false
-local temaAtual = "padrao"
-local tituloForaAtivo = true
-
--- MM2 ESP & RECURSOS
-local mm2AssassinoAtivo = false
-local mm2XerifeAtivo = false
-local mm2InocenteAtivo = false
-local autoTpArmaAtivo = false
-local aimbotApenasAssassinoAtivo = false
-local mm2Boxes = {}
-local mm2Tags = {}
-local mm2TracerLines = {}
-
-local originalTransparencias = {}
-local tamanhosOriginaisParts = {}
-local transparenciaPersonagemOriginal = {}
-local espBoxes = {}
-local espTags = {}
-local espTracerLines = {}
-local tamanhosOriginaisHrps = {}
-local c00lkiddAtivo = false
-local jogadorSelecionado = nil
-local alvoUltSelecionado = nil
-local jaAutoPegouArma = false
-
--- Função para localizar a Arma do Xerife no chão
-local function encontrarArmaNoChao()
-    for _, obj in pairs(Workspace:GetChildren()) do
-        if obj.Name == "GunDrop" or obj.Name == "SheriffGun" then
-            return obj
-        end
-    end
-    for _, obj in pairs(Workspace:GetDescendants()) do
-        if (obj:IsA("Tool") or obj:IsA("Model")) and (obj.Name == "GunDrop" or obj.Name == "Gun" or obj.Name == "SheriffGun") then
-            if not obj:IsDescendantOf(Pessoas) then
-                return obj
-            end
-        end
-    end
-    return nil
-end
-
--- FOV AIMBOT
-local fovCircle = Drawing.new("Circle")
-fovCircle.Visible = false
-fovCircle.Transparency = 0.7
-fovCircle.Thickness = 2
-fovCircle.Color = Color3.fromRGB(255, 0, 0)
-fovCircle.Filled = false
-fovCircle.Radius = 100
-fovCircle.Position = Vector2.new(Camera.ViewportSize.X / 2, Camera.ViewportSize.Y / 2)
-
--- ==================== JANELA PRINCIPAL ====================
-local f = Instance.new("Frame", gui)
-f.Size = UDim2.new(0, 340, 0, 420)
-f.Position = UDim2.new(0.5, -170, 0.5, -210)
-f.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
-f.BorderSizePixel = 0
-f.Active = true
-f.Draggable = true 
-f.Visible = true
-addCorner(f, 12)
-
-local strokeMain = Instance.new("UIStroke", f)
-strokeMain.Thickness = 2
-strokeMain.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
-strokeMain.Color = Color3.fromRGB(255, 0, 0)
-
-local titulo = Instance.new("TextLabel", f)
-titulo.Size = UDim2.new(1, -40, 0, 30)
-titulo.Position = UDim2.new(0, 10, 0, 5)
-titulo.Text = "Lorenzo Hub"
-titulo.Font = Enum.Font.Code
-titulo.TextSize = 16
-titulo.TextColor3 = Color3.fromRGB(255, 0, 0)
-titulo.TextXAlignment = Enum.TextXAlignment.Left
-titulo.BackgroundTransparency = 1
-titulo.ZIndex = 2
-
-local fechar = Instance.new("TextButton", f)
-fechar.Size = UDim2.new(0, 24, 0, 24)
-fechar.Position = UDim2.new(1, -30, 0, 5)
-fechar.Text = "✕"
-fechar.Font = Enum.Font.GothamBold
-fechar.TextSize = 13
-fechar.TextColor3 = Color3.fromRGB(255, 0, 0)
-fechar.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
-fechar.BorderSizePixel = 0
-addCorner(fechar, 6)
-fechar.ZIndex = 2
-
--- ==================== ÁREA DE CONTEÚDO ====================
-local function criarAreaConteudo()
-    local sc = Instance.new("ScrollingFrame", f)
-    sc.Size = UDim2.new(1, -115, 1, -45)
-    sc.Position = UDim2.new(0, 10, 0, 38)
-    sc.BackgroundTransparency = 1
-    sc.ScrollBarThickness = 4
-    sc.Visible = false
-    sc.ZIndex = 2
-    return sc
-end
-
-local abaJogador = criarAreaConteudo()
-abaJogador.CanvasSize = UDim2.new(0, 0, 0, 720)
-abaJogador.Visible = true
-
-local abaLista = criarAreaConteudo()
-abaLista.CanvasSize = UDim2.new(0, 0, 0, 300)
-
-local abaScripts = criarAreaConteudo()
-abaScripts.CanvasSize = UDim2.new(0, 0, 0, 400)
-
-local abaMm2 = criarAreaConteudo()
-abaMm2.CanvasSize = UDim2.new(0, 0, 0, 420)
-
-local abaConfig = criarAreaConteudo()
-abaConfig.CanvasSize = UDim2.new(0, 0, 0, 560)
-
--- ==================== PAINEL DAS ABAS ====================
-local sidebar = Instance.new("Frame", f)
-sidebar.Size = UDim2.new(0, 85, 1, -45)
-sidebar.Position = UDim2.new(1, -95, 0, 38)
-sidebar.BackgroundTransparency = 1
-sidebar.ZIndex = 2
-
-local function criarAbaBtn(txt, yPos)
-    local b = Instance.new("TextButton", sidebar)
-    b.Size = UDim2.new(1, 0, 0, 26)
-    b.Position = UDim2.new(0, 0, 0, yPos)
-    b.Text = txt
-    b.Font = Enum.Font.Code
-    b.TextSize = 9
-    b.TextColor3 = Color3.fromRGB(200, 150, 150)
-    b.BackgroundTransparency = 0.5
-    b.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
-    b.BorderSizePixel = 0
-    b.ZIndex = 2
-    addCorner(b, 6)
-    return b
-end
-
-local abaJogadorBtn = criarAbaBtn("Jogador", 0)
-abaJogadorBtn.BackgroundTransparency = 0.2
-abaJogadorBtn.BackgroundColor3 = Color3.fromRGB(180, 0, 0)
-abaJogadorBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
-
-local abaListaBtn = criarAbaBtn("Pessoas", 30)
-local abaScriptsBtn = criarAbaBtn("Scripts", 60)
-local abaMm2Btn = criarAbaBtn("Murder Mystery", 90)
-local abaConfigBtn = criarAbaBtn("Configurar", 120)
-
-local function mudarAba(ativa)
-    abaJogador.Visible = (ativa == 1)
-    abaLista.Visible = (ativa == 2)
-    abaScripts.Visible = (ativa == 3)
-    abaMm2.Visible = (ativa == 4)
-    abaConfig.Visible = (ativa == 5)
-
-    abaJogadorBtn.BackgroundTransparency = (ativa == 1) and 0.2 or 0.5
-    abaJogadorBtn.BackgroundColor3 = (ativa == 1) and Color3.fromRGB(180, 0, 0) or Color3.fromRGB(0, 0, 0)
-    abaJogadorBtn.TextColor3 = (ativa == 1) and Color3.fromRGB(255, 255, 255) or Color3.fromRGB(200, 150, 150)
-
-    abaListaBtn.BackgroundTransparency = (ativa == 2) and 0.2 or 0.5
-    abaListaBtn.BackgroundColor3 = (ativa == 2) and Color3.fromRGB(180, 0, 0) or Color3.fromRGB(0, 0, 0)
-    abaListaBtn.TextColor3 = (ativa == 2) and Color3.fromRGB(255, 255, 255) or Color3.fromRGB(200, 150, 150)
-
-    abaScriptsBtn.BackgroundTransparency = (ativa == 3) and 0.2 or 0.5
-    abaScriptsBtn.BackgroundColor3 = (ativa == 3) and Color3.fromRGB(180, 0, 0) or Color3.fromRGB(0, 0, 0)
-    abaScriptsBtn.TextColor3 = (ativa == 3) and Color3.fromRGB(255, 255, 255) or Color3.fromRGB(200, 150, 150)
-
-    abaMm2Btn.BackgroundTransparency = (ativa == 4) and 0.2 or 0.5
-    abaMm2Btn.BackgroundColor3 = (ativa == 4) and Color3.fromRGB(180, 0, 0) or Color3.fromRGB(0, 0, 0)
-    abaMm2Btn.TextColor3 = (ativa == 4) and Color3.fromRGB(255, 255, 255) or Color3.fromRGB(200, 150, 150)
-
-    abaConfigBtn.BackgroundTransparency = (ativa == 5) and 0.2 or 0.5
-    abaConfigBtn.BackgroundColor3 = (ativa == 5) and Color3.fromRGB(180, 0, 0) or Color3.fromRGB(0, 0, 0)
-    abaConfigBtn.TextColor3 = (ativa == 5) and Color3.fromRGB(255, 255, 255) or Color3.fromRGB(200, 150, 150)
-end
-
-abaJogadorBtn.MouseButton1Click:Connect(function() mudarAba(1) end)
-abaListaBtn.MouseButton1Click:Connect(function() mudarAba(2) end)
-abaScriptsBtn.MouseButton1Click:Connect(function() mudarAba(3) end)
-abaMm2Btn.MouseButton1Click:Connect(function() mudarAba(4) end)
-abaConfigBtn.MouseButton1Click:Connect(function() mudarAba(5) end)
-
-local todosBotoes = {}
-
-local function criarBtn(parent, txt, pos, size)
-    local b = Instance.new("TextButton", parent)
-    b.Size = size or UDim2.new(1, 0, 0, 28)
-    b.Position = pos
-    b.Text = txt
-    b.Font = Enum.Font.Code
-    b.TextSize = 11
-    b.TextColor3 = Color3.fromRGB(255, 200, 200)
-    b.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
-    b.BorderSizePixel = 0
-    b.ZIndex = 2
-    addCorner(b, 6)
-    table.insert(todosBotoes, b)
-    return b
-end
-
--- ==================== TÍTULO LORENZO FORA DO PAINEL ====================
-local titleButton = Instance.new("TextButton", gui)
-titleButton.Name = "TitleLorenzo"
-titleButton.Position = UDim2.new(0.5, 0, 0, 2) 
-titleButton.AnchorPoint = Vector2.new(0.5, 0)
-titleButton.Size = UDim2.new(0, 200, 0, 35)
-titleButton.BackgroundTransparency = 1 
-titleButton.Font = Enum.Font.GothamBold
-titleButton.Text = "Lorenzo"
-titleButton.TextColor3 = Color3.fromRGB(255, 255, 255) 
-titleButton.TextSize = 20
-titleButton.TextStrokeTransparency = 0.5 
-titleButton.ZIndex = 10
-titleButton.Visible = true
-
-titleButton.MouseButton1Click:Connect(function()
-    f.Visible = not f.Visible
-end)
-
--- ==================== APLICAÇÃO DE TEMAS ====================
-local function aplicarTema(nomeTema)
-    temaAtual = nomeTema
-    painelRgbAtivo = false
-    
-    if nomeTema == "hacker" then
-        corPainelAtual = Color3.fromRGB(0, 255, 0)
-        f.BackgroundColor3 = Color3.fromRGB(5, 15, 5)
-        strokeMain.Color = Color3.fromRGB(0, 255, 0)
-        titulo.TextColor3 = Color3.fromRGB(0, 255, 0)
-        titulo.Font = Enum.Font.Code
-        for _, btn in pairs(todosBotoes) do
-            btn.BackgroundColor3 = Color3.fromRGB(0, 25, 0)
-            btn.TextColor3 = Color3.fromRGB(0, 255, 0)
-            btn.Font = Enum.Font.Code
-        end
-    elseif nomeTema == "minecraft" then
-        corPainelAtual = Color3.fromRGB(60, 39, 24)
-        f.BackgroundColor3 = Color3.fromRGB(116, 82, 58)
-        strokeMain.Color = Color3.fromRGB(60, 39, 24)
-        titulo.TextColor3 = Color3.fromRGB(255, 255, 255)
-        titulo.Font = Enum.Font.GothamBold
-        for _, btn in pairs(todosBotoes) do
-            btn.BackgroundColor3 = Color3.fromRGB(139, 139, 139)
-            btn.TextColor3 = Color3.fromRGB(255, 255, 255)
-            btn.Font = Enum.Font.GothamBold
-        end
-    elseif nomeTema == "tubers93" then
-        corPainelAtual = Color3.fromRGB(255, 0, 51)
-        f.BackgroundColor3 = Color3.fromRGB(10, 0, 0)
-        strokeMain.Color = Color3.fromRGB(255, 0, 51)
-        titulo.TextColor3 = Color3.fromRGB(255, 0, 51)
-        titulo.Font = Enum.Font.SourceSansBold
-        for _, btn in pairs(todosBotoes) do
-            btn.BackgroundColor3 = Color3.fromRGB(40, 0, 0)
-            btn.TextColor3 = Color3.fromRGB(255, 0, 51)
-            btn.Font = Enum.Font.SourceSansBold
-        end
-    elseif nomeTema == "padrao" then
-        painelRgbAtivo = true
-        f.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
-        titulo.Font = Enum.Font.Code
-        for _, btn in pairs(todosBotoes) do
-            btn.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
-            btn.TextColor3 = Color3.fromRGB(255, 200, 200)
-            btn.Font = Enum.Font.Code
-        end
-    end
-end
-
--- ==================== FUNÇÃO FLING ====================
-local function FlingNoAlvo(alvo)
-    local meuChar = p.Character
-    local alvoChar = alvo.Character
-    
-    if meuChar and alvoChar and meuChar:FindFirstChild("HumanoidRootPart") and alvoChar:FindFirstChild("HumanoidRootPart") then
-        local hrp = meuChar.HumanoidRootPart
-        local hrpAlvo = alvoChar.HumanoidRootPart
-        local humanoid = meuChar:FindFirstChildOfClass("Humanoid")
-        local posicaoOriginal = hrp.CFrame
-        
-        for _, v in pairs(meuChar:GetDescendants()) do
-            if v:IsA("BasePart") then v.CanCollide = false end
-        end
-        if humanoid then humanoid.PlatformStand = true end
-        
-        local bodyVelocity = Instance.new("BodyVelocity")
-        bodyVelocity.MaxForce = Vector3.new(math.huge, math.huge, math.huge)
-        bodyVelocity.Velocity = Vector3.new(0, 0, 0)
-        bodyVelocity.Parent = hrp
-        
-        local bodyAngularVelocity = Instance.new("BodyAngularVelocity")
-        bodyAngularVelocity.MaxTorque = Vector3.new(math.huge, math.huge, math.huge)
-        bodyAngularVelocity.AngularVelocity = Vector3.new(0, 50000, 0)
-        bodyAngularVelocity.Parent = hrp
-        
-        local tempoInicio = tick()
-        while tick() - tempoInicio < 0.6 do
-            if hrpAlvo and hrpAlvo.Parent and hrp and hrp.Parent then
-                hrp.CFrame = hrpAlvo.CFrame
-                bodyVelocity.Velocity = Vector3.new(math.random(-300, 300), 4000, math.random(-300, 300))
-            end
-            task.wait()
-        end
-        
-        bodyAngularVelocity:Destroy()
-        bodyVelocity:Destroy()
-        if humanoid then humanoid.PlatformStand = false end
-        
-        for _, v in pairs(meuChar:GetDescendants()) do
-            if v:IsA("BasePart") then v.CanCollide = true end
-        end
-        
-        if hrp and hrp.Parent then
-            hrp.CFrame = posicaoOriginal
-            hrp.AssemblyLinearVelocity = Vector3.new(0, 0, 0)
-            hrp.AssemblyAngularVelocity = Vector3.new(0, 0, 0)
-        end
-    end
-end
-
--- ==================== ABA PESSOAS & MINI PAINEL ====================
-local containerLista = Instance.new("ScrollingFrame", abaLista)
-containerLista.Size = UDim2.new(1, 0, 1, 0)
-containerLista.BackgroundTransparency = 1
-containerLista.ScrollBarThickness = 4
-containerLista.CanvasSize = UDim2.new(0, 0, 0, 0)
-containerLista.ZIndex = 2
-
-local miniPainel = Instance.new("Frame", gui)
-miniPainel.Size = UDim2.new(0, 190, 0, 125)
-miniPainel.Position = UDim2.new(0.5, -95, 0.5, -62)
-miniPainel.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
-miniPainel.BorderSizePixel = 0
-miniPainel.Visible = false
-miniPainel.Active = true
-miniPainel.Draggable = true
-miniPainel.ZIndex = 15
-addCorner(miniPainel, 8)
-
-local miniStroke = Instance.new("UIStroke", miniPainel)
-miniStroke.Color = Color3.fromRGB(255, 0, 0)
-miniStroke.Thickness = 2
-
-local miniLabel = Instance.new("TextLabel", miniPainel)
-miniLabel.Size = UDim2.new(1, 0, 0, 22)
-miniLabel.Position = UDim2.new(0, 0, 0, 4)
-miniLabel.Text = "Alvo: Nenhum"
-miniLabel.Font = Enum.Font.Code
-miniLabel.TextSize = 11
-miniLabel.TextColor3 = Color3.fromRGB(255, 255, 0)
-miniLabel.BackgroundTransparency = 1
-miniLabel.ZIndex = 16
-
-local tpMiniBtn = Instance.new("TextButton", miniPainel)
-tpMiniBtn.Size = UDim2.new(0.28, 0, 0, 28)
-tpMiniBtn.Position = UDim2.new(0.03, 0, 0, 28)
-tpMiniBtn.Text = "TP"
-tpMiniBtn.Font = Enum.Font.Code
-tpMiniBtn.TextSize = 11
-tpMiniBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
-tpMiniBtn.BackgroundColor3 = Color3.fromRGB(120, 0, 0)
-tpMiniBtn.BorderSizePixel = 0
-tpMiniBtn.ZIndex = 16
-addCorner(tpMiniBtn, 5)
-
-local viewMiniBtn = Instance.new("TextButton", miniPainel)
-viewMiniBtn.Size = UDim2.new(0.31, 0, 0, 28)
-viewMiniBtn.Position = UDim2.new(0.34, 0, 0, 28)
-viewMiniBtn.Text = "View: OFF"
-viewMiniBtn.Font = Enum.Font.Code
-viewMiniBtn.TextSize = 10
-viewMiniBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
-viewMiniBtn.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
-viewMiniBtn.BorderSizePixel = 0
-viewMiniBtn.ZIndex = 16
-addCorner(viewMiniBtn, 5)
-
-local flingMiniBtn = Instance.new("TextButton", miniPainel)
-flingMiniBtn.Size = UDim2.new(0.29, 0, 0, 28)
-flingMiniBtn.Position = UDim2.new(0.68, 0, 0, 28)
-flingMiniBtn.Text = "Fling"
-flingMiniBtn.Font = Enum.Font.Code
-flingMiniBtn.TextSize = 11
-flingMiniBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
-flingMiniBtn.BackgroundColor3 = Color3.fromRGB(150, 0, 0)
-flingMiniBtn.BorderSizePixel = 0
-flingMiniBtn.ZIndex = 16
-addCorner(flingMiniBtn, 5)
-
-local fecharMini = Instance.new("TextButton", miniPainel)
-fecharMini.Size = UDim2.new(0.94, 0, 0, 24)
-fecharMini.Position = UDim2.new(0.03, 0, 0, 68)
-fecharMini.Text = "Fechar"
-fecharMini.Font = Enum.Font.Code
-fecharMini.TextSize = 10
-fecharMini.TextColor3 = Color3.fromRGB(200, 150, 150)
-fecharMini.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
-fecharMini.BorderSizePixel = 0
-fecharMini.ZIndex = 16
-addCorner(fecharMini, 5)
-
-fecharMini.MouseButton1Click:Connect(function()
-    miniPainel.Visible = false
-    espectandoAtivo = false
-    viewMiniBtn.Text = "View: OFF"
-    viewMiniBtn.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
-    Camera.CameraType = Enum.CameraType.Custom
-    if p.Character and p.Character:FindFirstChildOfClass("Humanoid") then
-        Camera.CameraSubject = p.Character:FindFirstChildOfClass("Humanoid")
-    end
-    jogadorSelecionado = nil
-end)
-
-tpMiniBtn.MouseButton1Click:Connect(function()
-    if jogadorSelecionado and jogadorSelecionado.Character and jogadorSelecionado.Character:FindFirstChild("HumanoidRootPart") then
-        local hrp = p.Character and p.Character:FindFirstChild("HumanoidRootPart")
-        if hrp then
-            hrp.CFrame = jogadorSelecionado.Character.HumanoidRootPart.CFrame + Vector3.new(0, 3, 0)
-        end
-    end
-end)
-
-flingMiniBtn.MouseButton1Click:Connect(function()
-    if jogadorSelecionado then FlingNoAlvo(jogadorSelecionado) end
-end)
-
-viewMiniBtn.MouseButton1Click:Connect(function()
-    espectandoAtivo = not espectandoAtivo
-    viewMiniBtn.Text = espectandoAtivo and "View: ON" or "View: OFF"
-    viewMiniBtn.BackgroundColor3 = espectandoAtivo and Color3.fromRGB(180, 0, 0) or Color3.fromRGB(0, 0, 0)
-    
-    if espectandoAtivo and jogadorSelecionado and jogadorSelecionado.Character then
-        local humanoid = jogadorSelecionado.Character:FindFirstChildOfClass("Humanoid")
-        if humanoid then
-            Camera.CameraType = Enum.CameraType.Custom
-            Camera.CameraSubject = humanoid
-        end
-    else
-        Camera.CameraType = Enum.CameraType.Custom
-        if p.Character and p.Character:FindFirstChildOfClass("Humanoid") then
-            Camera.CameraSubject = p.Character:FindFirstChildOfClass("Humanoid")
-        end
-    end
-end)
-
-local function atualizarListaPessoas()
-    for _, v in pairs(containerLista:GetChildren()) do
-        if v:IsA("TextButton") then v:Destroy() end
-    end
-    
-    local y = 0
-    for _, plr in pairs(Pessoas:GetPlayers()) do
-        if plr ~= p then
-            local btn = Instance.new("TextButton", containerLista)
-            btn.Size = UDim2.new(1, 0, 0, 28)
-            btn.Position = UDim2.new(0, 0, 0, y)
-            btn.Text = plr.Name
-            btn.Font = Enum.Font.Code
-            btn.TextSize = 11
-            btn.TextColor3 = Color3.fromRGB(255, 255, 255)
-            btn.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
-            btn.BorderSizePixel = 0
-            btn.ZIndex = 2
-            addCorner(btn, 6)
-            
-            btn.MouseButton1Click:Connect(function()
-                jogadorSelecionado = plr
-                miniLabel.Text = "Alvo: " .. plr.Name
-                miniPainel.Visible = true
-            end)
-            y = y + 32
-        end
-    end
-    containerLista.CanvasSize = UDim2.new(0, 0, 0, y)
-end
-
-Pessoas.PlayerAdded:Connect(atualizarListaPessoas)
-Pessoas.PlayerRemoving:Connect(atualizarListaPessoas)
-task.spawn(atualizarListaPessoas)
-
--- ==================== ABA MURDER MYSTERY (MM2) ====================
-local mm2AssassinoBtn = criarBtn(abaMm2, "Ver Assassinos: OFF", UDim2.new(0, 0, 0, 0))
-local mm2XerifeBtn = criarBtn(abaMm2, "Ver Xerifes/Heróis: OFF", UDim2.new(0, 0, 0, 35))
-local mm2InocenteBtn = criarBtn(abaMm2, "Ver Inocentes: OFF", UDim2.new(0, 0, 0, 70))
-local autoTpArmaBtn = criarBtn(abaMm2, "TP até a Arma: OFF", UDim2.new(0, 0, 0, 105))
-local killAllFacaBtn = criarBtn(abaMm2, "Puxar Hitbox p/ Mim (Murder Kill All)", UDim2.new(0, 0, 0, 140))
-local aimbotAssassinoBtn = criarBtn(abaMm2, "Aimbot Apenas no Assassino: OFF", UDim2.new(0, 0, 0, 175))
-
-killAllFacaBtn.BackgroundColor3 = Color3.fromRGB(150, 0, 0)
-
-mm2AssassinoBtn.MouseButton1Click:Connect(function()
-    mm2AssassinoAtivo = not mm2AssassinoAtivo
-    mm2AssassinoBtn.Text = mm2AssassinoAtivo and "Ver Assassinos: ON" or "Ver Assassinos: OFF"
-    mm2AssassinoBtn.BackgroundColor3 = mm2AssassinoAtivo and Color3.fromRGB(180, 0, 0) or Color3.fromRGB(0, 0, 0)
-end)
-
-mm2XerifeBtn.MouseButton1Click:Connect(function()
-    mm2XerifeAtivo = not mm2XerifeAtivo
-    mm2XerifeBtn.Text = mm2XerifeAtivo and "Ver Xerifes/Heróis: ON" or "Ver Xerifes/Heróis: OFF"
-    mm2XerifeBtn.BackgroundColor3 = mm2XerifeAtivo and Color3.fromRGB(0, 100, 180) or Color3.fromRGB(0, 0, 0)
-end)
-
-mm2InocenteBtn.MouseButton1Click:Connect(function()
-    mm2InocenteAtivo = not mm2InocenteAtivo
-    mm2InocenteBtn.Text = mm2InocenteAtivo and "Ver Inocentes: ON" or "Ver Inocentes: OFF"
-    mm2InocenteBtn.BackgroundColor3 = mm2InocenteAtivo and Color3.fromRGB(0, 150, 0) or Color3.fromRGB(0, 0, 0)
-end)
-
-autoTpArmaBtn.MouseButton1Click:Connect(function()
-    autoTpArmaAtivo = not autoTpArmaAtivo
-    autoTpArmaBtn.Text = autoTpArmaAtivo and "TP até a Arma: ON" or "TP até a Arma: OFF"
-    autoTpArmaBtn.BackgroundColor3 = autoTpArmaAtivo and Color3.fromRGB(180, 0, 0) or Color3.fromRGB(0, 0, 0)
-    jaAutoPegouArma = false
-end)
-
-aimbotAssassinoBtn.MouseButton1Click:Connect(function()
-    aimbotApenasAssassinoAtivo = not aimbotApenasAssassinoAtivo
-    aimbotAssassinoBtn.Text = aimbotApenasAssassinoAtivo and "Aimbot Apenas no Assassino: ON" or "Aimbot Apenas no Assassino: OFF"
-    aimbotAssassinoBtn.BackgroundColor3 = aimbotApenasAssassinoAtivo and Color3.fromRGB(180, 0, 0) or Color3.fromRGB(0, 0, 0)
-    fovCircle.Visible = aimbotApenasAssassinoAtivo or aimbotAtivo
-end)
-
-killAllFacaBtn.MouseButton1Click:Connect(function()
-    pcall(function()
-        local meuChar = p.Character
-        if not meuChar or not meuChar:FindFirstChild("HumanoidRootPart") then return end
-        local hrp = meuChar.HumanoidRootPart
-        
-        local tool = meuChar:FindFirstChildOfClass("Tool")
-        if not tool then
-            local backpack = p:FindFirstChildOfClass("Backpack")
-            if backpack then
-                for _, item in pairs(backpack:GetChildren()) do
-                    if item:IsA("Tool") and (item.Name:lower():find("knife") or item.Name:lower():find("faca")) then
-                        tool = item
-                        tool.Parent = meuChar
-                        break
-                    end
-                end
-            end
-        end
-        
-        for _, plr in pairs(Pessoas:GetPlayers()) do
-            if plr ~= p and plr.Character and plr.Character:FindFirstChild("HumanoidRootPart") then
-                local alvHrp = plr.Character.HumanoidRootPart
-                alvHrp.CFrame = hrp.CFrame * CFrame.new(0, 0, -2)
-                alvHrp.CanCollide = false
-            end
-        end
-        
-        task.wait(0.1)
-        if tool and tool.Parent == meuChar then tool:Activate() end
-    end)
-end)
-
-local function detectarPapelMM2(plr)
-    local char = plr.Character
-    local backpack = plr:FindFirstChildOfClass("Backpack")
-    local temFaca, temArma = false, false
-    
-    local function verificarObjeto(obj)
-        if obj:IsA("Tool") then
-            local nome = obj.Name:lower()
-            if nome:find("knife") or nome:find("faca") then temFaca = true
-            elseif nome:find("gun") or nome:find("revolver") or nome:find("arma") then temArma = true end
-        end
-    end
-    
-    if char then for _, v in pairs(char:GetChildren()) do verificarObjeto(v) end end
-    if backpack then for _, v in pairs(backpack:GetChildren()) do verificarObjeto(v) end end
-    
-    if temFaca then return "Murderer"
-    elseif temArma then return "Sheriff" end
-    return "Innocent"
-end
-
--- ==================== AUTOMATIZAÇÃO TP ARMA E CHAMS MM2 ====================
-RunService.RenderStepped:Connect(function()
-    -- TELEPORT AUTOMÁTICO SE A ARMA CAIR NO CHÃO
-    if autoTpArmaAtivo then
-        local arma = encontrarArmaNoChao()
-        if arma and not jaAutoPegouArma then
-            local meuChar = p.Character
-            local hrp = meuChar and meuChar:FindFirstChild("HumanoidRootPart")
-            if hrp then
-                jaAutoPegouArma = true
-                local cfOriginal = hrp.CFrame
-                local cfArma = arma:IsA("BasePart") and arma.CFrame or arma:GetPivot()
-                
-                hrp.CFrame = cfArma + Vector3.new(0, 2, 0)
-                task.wait(0.3)
-                hrp.CFrame = cfOriginal
-            end
-        elseif not arma then
-            jaAutoPegouArma = false
-        end
-    end
-
-    -- CHAMS COLORIDO CORPO INTEIRO MM2
-    for _, plr in pairs(Pessoas:GetPlayers()) do
-        if plr ~= p and plr.Character and plr.Character:FindFirstChild("HumanoidRootPart") then
-            local papel = detectarPapelMM2(plr)
-            local deveMostrar = false
-            local corPapel = Color3.fromRGB(255, 255, 255)
-            local textoPapel = ""
-            
-            if papel == "Murderer" and mm2AssassinoAtivo then
-                deveMostrar = true
-                corPapel = Color3.fromRGB(255, 0, 0)
-                textoPapel = "[ASSASSINO] " .. plr.Name
-            elseif papel == "Sheriff" and mm2XerifeAtivo then
-                deveMostrar = true
-                corPapel = Color3.fromRGB(0, 120, 255)
-                textoPapel = "[XERIFE/HERÓI] " .. plr.Name
-            elseif papel == "Innocent" and mm2InocenteAtivo then
-                deveMostrar = true
-                corPapel = Color3.fromRGB(0, 255, 0)
-                textoPapel = "[INOCENTE] " .. plr.Name
-            end
-            
-            if deveMostrar then
-                local box = mm2Boxes[plr]
-                if not box or box.Parent ~= plr.Character then
-                    if box then box:Destroy() end
-                    box = Instance.new("Highlight")
-                    box.Adornee = plr.Character
-                    box.FillTransparency = 0.4 -- CORPO TOTALMENTE COLORIDO
-                    box.OutlineTransparency = 0
-                    box.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
-                    box.Parent = plr.Character
-                    mm2Boxes[plr] = box
-                end
-                box.FillColor = corPapel
-                box.OutlineColor = Color3.fromRGB(255, 255, 255)
-                
-                local tag = mm2Tags[plr]
-                local head = plr.Character:FindFirstChild("Head")
-                if head and (not tag or tag.Parent ~= head) then
-                    if tag then tag:Destroy() end
-                    tag = Instance.new("BillboardGui")
-                    tag.Size = UDim2.new(0, 160, 0, 40)
-                    tag.StudsOffset = Vector3.new(0, 2.5, 0)
-                    tag.AlwaysOnTop = true
-                    tag.Adornee = head
-                    
-                    local txt = Instance.new("TextLabel", tag)
-                    txt.Size = UDim2.new(1, 0, 1, 0)
-                    txt.BackgroundTransparency = 1
-                    txt.TextColor3 = Color3.fromRGB(255, 255, 255)
-                    txt.TextStrokeTransparency = 0
-                    txt.TextStrokeColor3 = Color3.fromRGB(0, 0, 0)
-                    txt.Font = Enum.Font.Code
-                    txt.TextSize = 13
-                    txt.Name = "LabelPapel"
-                    
-                    tag.Parent = head
-                    mm2Tags[plr] = tag
-                end
-                
-                if tag and tag:FindFirstChild("LabelPapel") then
-                    tag.LabelPapel.Text = textoPapel
-                    tag.LabelPapel.TextColor3 = corPapel
-                end
-            else
-                if mm2Boxes[plr] then mm2Boxes[plr]:Destroy() mm2Boxes[plr] = nil end
-                if mm2Tags[plr] then mm2Tags[plr]:Destroy() mm2Tags[plr] = nil end
-            end
-        else
-            if mm2Boxes[plr] then mm2Boxes[plr]:Destroy() mm2Boxes[plr] = nil end
-            if mm2Tags[plr] then mm2Tags[plr]:Destroy() mm2Tags[plr] = nil end
-        end
-    end
-end)
-
--- ==================== ABA CONFIGURAR ====================
-local lblKeybind = Instance.new("TextLabel", abaConfig)
-lblKeybind.Size = UDim2.new(1, 0, 0, 20)
-lblKeybind.Position = UDim2.new(0, 0, 0, 0)
-lblKeybind.Text = "Atalho Teclado: NENHUM"
-lblKeybind.Font = Enum.Font.Code
-lblKeybind.TextSize = 12
-lblKeybind.TextColor3 = Color3.fromRGB(255, 255, 0)
-lblKeybind.BackgroundTransparency = 1
-lblKeybind.ZIndex = 2
-
-local btnDefinirKeybind = criarBtn(abaConfig, "Clique para definir Tecla", UDim2.new(0, 0, 0, 22))
-
-btnDefinirKeybind.MouseButton1Click:Connect(function()
-    aguardandoTecla = true
-    btnDefinirKeybind.Text = "Pressione uma tecla..."
-    btnDefinirKeybind.BackgroundColor3 = Color3.fromRGB(180, 180, 0)
-end)
-
-UIS.InputBegan:Connect(function(input, gameProcessed)
-    if aguardandoTecla and input.UserInputType == Enum.UserInputType.Keyboard then
-        teclaAtalho = input.KeyCode
-        lblKeybind.Text = "Atalho Teclado: " .. tostring(teclaAtalho.Name)
-        btnDefinirKeybind.Text = "Alterar Tecla"
-        btnDefinirKeybind.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
-        aguardandoTecla = false
-        return
-    end
-
-    if not gameProcessed and teclaAtalho and input.KeyCode == teclaAtalho then
-        f.Visible = not f.Visible
-    end
-end)
-
-local toggleTituloForaBtn = criarBtn(abaConfig, "Nome Fora do Painel: ON", UDim2.new(0, 0, 0, 57))
-toggleTituloForaBtn.BackgroundColor3 = Color3.fromRGB(180, 0, 0)
-
-toggleTituloForaBtn.MouseButton1Click:Connect(function()
-    tituloForaAtivo = not tituloForaAtivo
-    titleButton.Visible = tituloForaAtivo
-    toggleTituloForaBtn.Text = tituloForaAtivo and "Nome Fora do Painel: ON" or "Nome Fora do Painel: OFF"
-    toggleTituloForaBtn.BackgroundColor3 = tituloForaAtivo and Color3.fromRGB(180, 0, 0) or Color3.fromRGB(0, 0, 0)
-end)
-
-local lblTemas = Instance.new("TextLabel", abaConfig)
-lblTemas.Size = UDim2.new(1, 0, 0, 20)
-lblTemas.Position = UDim2.new(0, 0, 0, 95)
-lblTemas.Text = "--- ESTILOS DE TEMA ---"
-lblTemas.Font = Enum.Font.Code
-lblTemas.TextSize = 12
-lblTemas.TextColor3 = Color3.fromRGB(255, 255, 255)
-lblTemas.BackgroundTransparency = 1
-lblTemas.ZIndex = 2
-
-local btnTemaHacker = criarBtn(abaConfig, "💻 Tema Hacker", UDim2.new(0, 0, 0, 120))
-local btnTemaMinecraft = criarBtn(abaConfig, "⛏️ Tema Minecraft", UDim2.new(0, 0, 0, 155))
-local btnTemaTubers = criarBtn(abaConfig, "👺 Tema Tubers93", UDim2.new(0, 0, 0, 190))
-local btnTemaPadrao = criarBtn(abaConfig, "🔄 Tema Padrão (RGB)", UDim2.new(0, 0, 0, 225))
-
-btnTemaHacker.MouseButton1Click:Connect(function() aplicarTema("hacker") end)
-btnTemaMinecraft.MouseButton1Click:Connect(function() aplicarTema("minecraft") end)
-btnTemaTubers.MouseButton1Click:Connect(function() aplicarTema("tubers93") end)
-btnTemaPadrao.MouseButton1Click:Connect(function() aplicarTema("padrao") end)
-
-local corPainelBtn = criarBtn(abaConfig, "Cor do Painel: RGB 🌈", UDim2.new(0, 0, 0, 265))
-
-local subMenuCores = Instance.new("Frame", abaConfig)
-subMenuCores.Size = UDim2.new(1, 0, 0, 190)
-subMenuCores.Position = UDim2.new(0, 0, 0, 297)
-subMenuCores.BackgroundTransparency = 1
-subMenuCores.Visible = false
-subMenuCores.ZIndex = 2
-
-local function criarSubCorBtn(txt, yPos, corDestino, isRgb)
-    local b = Instance.new("TextButton", subMenuCores)
-    b.Size = UDim2.new(1, 0, 0, 28)
-    b.Position = UDim2.new(0, 0, 0, yPos)
-    b.Text = txt
-    b.Font = Enum.Font.Code
-    b.TextSize = 11
-    b.TextColor3 = Color3.fromRGB(255, 255, 255)
-    b.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
-    b.BorderSizePixel = 0
-    b.ZIndex = 2
-    addCorner(b, 6)
-    table.insert(todosBotoes, b)
-    
-    b.MouseButton1Click:Connect(function()
-        if isRgb then
-            painelRgbAtivo = true
-            corPainelBtn.Text = "Cor do Painel: RGB 🌈"
-        else
-            painelRgbAtivo = false
-            corPainelAtual = corDestino
-            corPainelBtn.Text = "Cor do Painel: " .. txt
-        end
-        subMenuCores.Visible = false
-    end)
-    return b
-end
-
-criarSubCorBtn("🔴 Vermelho", 0, Color3.fromRGB(255, 0, 0), false)
-criarSubCorBtn("🟠 Laranja", 32, Color3.fromRGB(255, 128, 0), false)
-criarSubCorBtn("🟡 Amarelo", 64, Color3.fromRGB(255, 255, 0), false)
-criarSubCorBtn("🟢 Verde", 96, Color3.fromRGB(0, 255, 0), false)
-criarSubCorBtn("🔵 Azul", 128, Color3.fromRGB(0, 128, 255), false)
-criarSubCorBtn("🌈 RGB", 160, nil, true)
-
-corPainelBtn.MouseButton1Click:Connect(function()
-    subMenuCores.Visible = not subMenuCores.Visible
-end)
-
--- ==================== ABA JOGADOR ====================
-local speedLabel = criarBtn(abaJogador, "Speed: 16", UDim2.new(0, 0, 0, 0))
-local speedMenos = criarBtn(abaJogador, "-", UDim2.new(0, 0, 0, 32), UDim2.new(0, 105, 0, 28))
-local speedMais = criarBtn(abaJogador, "+", UDim2.new(0, 112, 0, 32), UDim2.new(0, 105, 0, 28))
-
-local jumpLabel = criarBtn(abaJogador, "Jump: 50", UDim2.new(0, 0, 0, 65))
-local jumpMenos = criarBtn(abaJogador, "-", UDim2.new(0, 0, 0, 97), UDim2.new(0, 105, 0, 28))
-local jumpMais = criarBtn(abaJogador, "+", UDim2.new(0, 112, 0, 97), UDim2.new(0, 105, 0, 28))
-
-local hitboxLabel = criarBtn(abaJogador, "Hitbox Size: 2", UDim2.new(0, 0, 0, 130))
-local hitboxMenos = criarBtn(abaJogador, "-", UDim2.new(0, 0, 0, 162), UDim2.new(0, 105, 0, 28))
-local hitboxMais = criarBtn(abaJogador, "+", UDim2.new(0, 112, 0, 162), UDim2.new(0, 105, 0, 28))
-
-local noclipBtn = criarBtn(abaJogador, "Noclip: OFF", UDim2.new(0, 0, 0, 195))
-local flyBtn = criarBtn(abaJogador, "Fly: OFF", UDim2.new(0, 0, 0, 227))
-local invisivelBtn = criarBtn(abaJogador, "Invisível: OFF", UDim2.new(0, 0, 0, 259))
-local espBtn = criarBtn(abaJogador, "ESP Box + @: OFF", UDim2.new(0, 0, 0, 291))
-local espLineBtn = criarBtn(abaJogador, "ESP Line Players: OFF", UDim2.new(0, 0, 0, 323)) -- NOVO BOTÃO PEDIDO
-local aimbotBtn = criarBtn(abaJogador, "Aimbot: OFF", UDim2.new(0, 0, 0, 355))
-local aimbotParteBtn = criarBtn(abaJogador, "Alvo Aimbot: Cabeça", UDim2.new(0, 0, 0, 387))
-
-local ultBlueLockBtn = criarBtn(abaJogador, "Ult Blue Lock (Jamal Dance)", UDim2.new(0, 0, 0, 422))
-ultBlueLockBtn.BackgroundColor3 = Color3.fromRGB(150, 0, 0)
-
-local ultLabelLista = Instance.new("TextLabel", abaJogador)
-ultLabelLista.Size = UDim2.new(1, 0, 0, 20)
-ultLabelLista.Position = UDim2.new(0, 0, 0, 455)
-ultLabelLista.Text = "Selecione o Alvo da Ult abaixo:"
-ultLabelLista.Font = Enum.Font.Code
-ultLabelLista.TextSize = 11
-ultLabelLista.TextColor3 = Color3.fromRGB(255, 255, 0)
-ultLabelLista.BackgroundTransparency = 1
-ultLabelLista.ZIndex = 2
-
-local ultContainerLista = Instance.new("ScrollingFrame", abaJogador)
-ultContainerLista.Size = UDim2.new(1, 0, 0, 180)
-ultContainerLista.Position = UDim2.new(0, 0, 0, 478)
-ultContainerLista.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
-ultContainerLista.BorderSizePixel = 1
-ultContainerLista.BorderColor3 = Color3.fromRGB(100, 0, 0)
-ultContainerLista.ScrollBarThickness = 4
-ultContainerLista.CanvasSize = UDim2.new(0, 0, 0, 0)
-ultContainerLista.ZIndex = 2
-addCorner(ultContainerLista, 6)
-
-local function atualizarListaUlt()
-    for _, v in pairs(ultContainerLista:GetChildren()) do
-        if v:IsA("TextButton") then v:Destroy() end
-    end
-    
-    local y = 0
-    for _, plr in pairs(Pessoas:GetPlayers()) do
-        if plr ~= p then
-            local btn = Instance.new("TextButton", ultContainerLista)
-            btn.Size = UDim2.new(1, 0, 0, 26)
-            btn.Position = UDim2.new(0, 0, 0, y)
-            btn.Text = plr.Name .. (alvoUltSelecionado == plr and " [SELECIONADO]" or "")
-            btn.Font = Enum.Font.Code
-            btn.TextSize = 11
-            btn.TextColor3 = alvoUltSelecionado == plr and Color3.fromRGB(0, 255, 0) or Color3.fromRGB(255, 255, 255)
-            btn.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
-            btn.BorderSizePixel = 0
-            btn.ZIndex = 2
-            addCorner(btn, 4)
-            
-            btn.MouseButton1Click:Connect(function()
-                alvoUltSelecionado = plr
-                atualizarListaUlt()
-            end)
-            y = y + 30
-        end
-    end
-    ultContainerLista.CanvasSize = UDim2.new(0, 0, 0, y)
-end
-
-Pessoas.PlayerAdded:Connect(atualizarListaUlt)
-Pessoas.PlayerRemoving:Connect(atualizarListaUlt)
-task.spawn(atualizarListaUlt)
-
-ultBlueLockBtn.MouseButton1Click:Connect(function()
-    if not alvoUltSelecionado or not alvoUltSelecionado.Character then return end
-    
-    local meuChar = p.Character
-    local alvoChar = alvoUltSelecionado.Character
-    if not meuChar or not meuChar:FindFirstChild("HumanoidRootPart") or not alvoChar:FindFirstChild("HumanoidRootPart") then return end
-    
-    local hrpMeu = meuChar.HumanoidRootPart
-    local hrpAlvo = alvoChar.HumanoidRootPart
-    local cam = Workspace.CurrentCamera
-    
-    local posicaoOriginal = hrpMeu.CFrame
-    hrpMeu.CFrame = hrpAlvo.CFrame * CFrame.new(0, 0, 3)
-    
-    local animTrack = nil
-    pcall(function()
-        local humanoid = meuChar:FindFirstChildOfClass("Humanoid")
-        if humanoid then
-            local animator = humanoid:FindFirstChildOfClass("Animator") or Instance.new("Animator", humanoid)
-            local anim = Instance.new("Animation")
-            anim.AnimationId = "rbxassetid://507771019"
-            animTrack = animator:LoadAnimation(anim)
-            animTrack:Play()
-        end
-    end)
-    
-    local tempoInicial = tick()
-    local conexaoUltCam
-    conexaoUltCam = RunService.RenderStepped:Connect(function()
-        if tick() - tempoInicial < 3.5 then
-            cam.CameraType = Enum.CameraType.Scriptable
-            cam.CFrame = CFrame.new(hrpMeu.Position + Vector3.new(0, 3, -6), hrpMeu.Position)
-        else
-            cam.CameraType = Enum.CameraType.Custom
-            cam.CameraSubject = meuChar:FindFirstChildOfClass("Humanoid")
-            if conexaoUltCam then conexaoUltCam:Disconnect() end
-        end
-    end)
-    
-    task.wait(2.0)
-    FlingNoAlvo(alvoUltSelecionado)
-    
-    if hrpMeu and hrpMeu.Parent then
-        hrpMeu.CFrame = posicaoOriginal
-        hrpMeu.AssemblyLinearVelocity = Vector3.new(0, 0, 0)
-        hrpMeu.AssemblyAngularVelocity = Vector3.new(0, 0, 0)
-    end
-    
-    if animTrack then pcall(function() animTrack:Stop() end) end
-end)
-
--- ==================== ABA SCRIPTS ====================
-local infit = criarBtn(abaScripts, "Infit Jump: OFF", UDim2.new(0, 0, 0, 0))
-local touchFlingBtn = criarBtn(abaScripts, "Touch Fling: OFF", UDim2.new(0, 0, 0, 32))
-local rgbBonecoBtn = criarBtn(abaScripts, "RGB Boneco (RBLGBT): OFF", UDim2.new(0, 0, 0, 64))
-
-local dropkickBtn = criarBtn(abaScripts, "DropKick: Executar", UDim2.new(0, 0, 0, 96))
-dropkickBtn.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
-dropkickBtn.TextColor3 = Color3.fromRGB(255, 200, 200)
-
-local travarServeBtn = criarBtn(abaScripts, "Cuidado vc vai ser lagado☢️: OFF", UDim2.new(0, 0, 0, 128))
-local transMapBtn = criarBtn(abaScripts, "Transparência: OFF", UDim2.new(0, 0, 0, 160))
-local clickTpBtn = criarBtn(abaScripts, "Click TP (Tool)", UDim2.new(0, 0, 0, 192))
-local seletorAlvoBtn = criarBtn(abaScripts, "Seletor (Tool)", UDim2.new(0, 0, 0, 224))
-
-local walkFlingBtn = criarBtn(abaScripts, "WalkFling: OFF", UDim2.new(0, 0, 0, 256))
-
-local c00lkiddThemeBtn = criarBtn(abaScripts, "c00lkidd Fake: OFF", UDim2.new(0, 0, 0, 288))
-c00lkiddThemeBtn.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
-
-local allItensBtn = criarBtn(abaScripts, "All Itens", UDim2.new(0, 0, 0, 320))
-allItensBtn.BackgroundColor3 = Color3.fromRGB(180, 0, 0)
-allItensBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
-
-local excluir = criarBtn(abaScripts, "Excluir Painel", UDim2.new(0, 0, 0, 352))
-excluir.BackgroundColor3 = Color3.fromRGB(120, 20, 20)
-
-task.spawn(function()
-    while true do
-        if painelRgbAtivo and temaAtual == "padrao" then
-            local hue = tick() % 5 / 5
-            local corRgb = Color3.fromHSV(hue, 1, 1)
-            strokeMain.Color = corRgb
-            titulo.TextColor3 = corRgb
-        elseif not painelRgbAtivo and temaAtual == "padrao" then
-            strokeMain.Color = corPainelAtual
-            titulo.TextColor3 = corPainelAtual
-        end
-        task.wait()
-    end
-end)
-
-local function hum()
-    return p.Character and p.Character:FindFirstChildOfClass("Humanoid")
-end
-
-fechar.MouseButton1Click:Connect(function() f.Visible = false end)
-
-walkFlingBtn.MouseButton1Click:Connect(function()
-    walkFlingAtivado = not walkFlingAtivado
-    walkFlingBtn.Text = walkFlingAtivado and "WalkFling: ON" or "WalkFling: OFF"
-    walkFlingBtn.BackgroundColor3 = walkFlingAtivado and Color3.fromRGB(180, 0, 0) or Color3.fromRGB(0, 0, 0)
-    
-    if walkFlingAtivado then
-        noclipAtivo = true
-        noclipBtn.Text = "Noclip: ON"
-        noclipBtn.BackgroundColor3 = Color3.fromRGB(180, 0, 0)
-        
-        local hrp = p.Character and p.Character:FindFirstChild("HumanoidRootPart")
-        if hrp then
-            conexaoWalkFling = hrp.Touched:Connect(function(hit)
-                if walkFlingAtivado and hit.Parent and hit.Parent:FindFirstChild("Humanoid") and hit.Parent.Name ~= p.Name then
-                    local jogadorAlvo = Pessoas:GetPlayerFromCharacter(hit.Parent)
-                    if jogadorAlvo then FlingNoAlvo(jogadorAlvo) end
-                end
-            end)
-        end
-    else
-        if conexaoWalkFling then
-            conexaoWalkFling:Disconnect()
-            conexaoWalkFling = nil
-        end
-    end
-end)
-
-local function aplicarHitboxDireta()
-    for _, otherPlayer in pairs(Pessoas:GetPlayers()) do
-        if otherPlayer ~= p and otherPlayer.Character then
-            local hrp = otherPlayer.Character:FindFirstChild("HumanoidRootPart")
-            local h = otherPlayer.Character:FindFirstChildOfClass("Humanoid")
-            
-            if hrp and h and h.Health > 0 then
-                if not tamanhosOriginaisHrps[hrp] then
-                    tamanhosOriginaisHrps[hrp] = hrp.Size
-                end
-                
-                if hitboxSize > 2 then
-                    hrp.Size = Vector3.new(hitboxSize, hitboxSize, hitboxSize)
-                    hrp.Transparency = 0.7
-                    hrp.Color = Color3.fromRGB(255, 0, 0)
-                    hrp.Material = Enum.Material.Neon
-                    hrp.CanCollide = false
-                else
-                    hrp.Size = tamanhosOriginaisHrps[hrp]
-                    hrp.Transparency = 1
-                end
-            end
-        end
-    end
-end
-
-hitboxMais.MouseButton1Click:Connect(function()
-    hitboxSize = math.min(hitboxSize + 10, 400)
-    hitboxLabel.Text = "Hitbox Size: " .. hitboxSize
-    aplicarHitboxDireta()
-end)
-
-hitboxMenos.MouseButton1Click:Connect(function()
-    hitboxSize = math.max(hitboxSize - 10, 2)
-    hitboxLabel.Text = "Hitbox Size: " .. hitboxSize
-    aplicarHitboxDireta()
-end)
-
-aimbotBtn.MouseButton1Click:Connect(function()
-    aimbotAtivo = not aimbotAtivo
-    aimbotBtn.Text = aimbotAtivo and "Aimbot: ON" or "Aimbot: OFF"
-    aimbotBtn.BackgroundColor3 = aimbotAtivo and Color3.fromRGB(180, 0, 0) or Color3.fromRGB(0, 0, 0)
-    if not aimbotApenasAssassinoAtivo then fovCircle.Visible = aimbotAtivo end
-end)
-
-aimbotParteBtn.MouseButton1Click:Connect(function()
-    if aimbotParteAlvo == "Head" then
-        aimbotParteAlvo = "Torso"
-        aimbotParteBtn.Text = "Alvo Aimbot: Tronco"
-    else
-        aimbotParteAlvo = "Head"
-        aimbotParteBtn.Text = "Alvo Aimbot: Cabeça"
-    end
-end)
-
-local function obterAlvoAimbot()
-    local melhorAlvo = nil
-    local menorDistancia = math.huge
-    local meuChar = p.Character
-    if not meuChar or not meuChar:FindFirstChild("HumanoidRootPart") then return nil end
-    local centroTela = Vector2.new(Camera.ViewportSize.X / 2, Camera.ViewportSize.Y / 2)
-
-    for _, plr in pairs(Pessoas:GetPlayers()) do
-        if plr ~= p and plr.Character then
-            local h = plr.Character:FindFirstChildOfClass("Humanoid")
-            if h and h.Health > 0 then
-                if aimbotApenasAssassinoAtivo and detectarPapelMM2(plr) ~= "Murderer" then continue end
-
-                local parteAlvoObj = nil
-                if aimbotParteAlvo == "Head" then
-                    parteAlvoObj = plr.Character:FindFirstChild("Head")
-                else
-                    parteAlvoObj = plr.Character:FindFirstChild("UpperTorso") or plr.Character:FindFirstChild("Torso")
-                end
-                
-                if parteAlvoObj then
-                    local screenPos, onScreen = Camera:WorldToViewportPoint(parteAlvoObj.Position)
-                    if onScreen then
-                        local distTela = (Vector2.new(screenPos.X, screenPos.Y) - centroTela).Magnitude
-                        if distTela <= fovCircle.Radius and distTela < menorDistancia then
-                            menorDistancia = distTela
-                            melhorAlvo = parteAlvoObj
-                        end
-                    end
-                end
-            end
-        end
-    end
-    return melhorAlvo
-end
-
-seletorAlvoBtn.MouseButton1Click:Connect(function()
-    local backpack = p:FindFirstChildOfClass("Backpack")
-    if not backpack then return end
-    if p.Character and p.Character:FindFirstChild("Seletor Alvo") or backpack:FindFirstChild("Seletor Alvo") then return end
-
-    local tool = Instance.new("Tool")
-    tool.Name = "Seletor Alvo"
-    tool.RequiresHandle = false
-    tool.Parent = backpack
-
-    tool.Activated:Connect(function()
-        if Mouse.Target and Mouse.Target.Parent then
-            local charEncontrado = Mouse.Target.Parent
-            local playerEncontrado = Pessoas:GetPlayerFromCharacter(charEncontrado)
-            if not playerEncontrado and charEncontrado.Parent then
-                playerEncontrado = Pessoas:GetPlayerFromCharacter(charEncontrado.Parent)
-            end
-            
-            if playerEncontrado and playerEncontrado ~= p then
-                jogadorSelecionado = playerEncontrado
-                miniLabel.Text = "Alvo: " .. playerEncontrado.Name
-                miniPainel.Visible = true
-            end
-        end
-    end)
-end)
-
-c00lkiddThemeBtn.MouseButton1Click:Connect(function()
-    c00lkiddAtivo = not c00lkiddAtivo
-    c00lkiddThemeBtn.Text = c00lkiddAtivo and "c00lkidd Fake: ON" or "c00lkidd Fake: OFF"
-    c00lkiddThemeBtn.BackgroundColor3 = c00lkiddAtivo and Color3.fromRGB(180, 0, 0) or Color3.fromRGB(0, 0, 0)
-    
-    if c00lkiddAtivo then
-        pcall(function()
-            local sky = Workspace:FindFirstChildOfClass("Sky") or Instance.new("Sky", Workspace)
-            sky.SkyboxBk = "rbxassetid://0"
-            sky.SkyboxDn = "rbxassetid://0"
-            sky.SkyboxFt = "rbxassetid://0"
-            sky.SkyboxLf = "rbxassetid://0"
-            sky.SkyboxRt = "rbxassetid://0"
-            sky.SkyboxUp = "rbxassetid://0"
-            Workspace.Gravity = 50
-        end)
-    else
-        pcall(function() Workspace.Gravity = 196.2 end)
-    end
-end)
-
-rgbBonecoBtn.MouseButton1Click:Connect(function()
-    rgbBonecoAtivo = not rgbBonecoAtivo
-    rgbBonecoBtn.Text = rgbBonecoAtivo and "RGB Boneco (RBLGBT): ON" or "RGB Boneco (RBLGBT): OFF"
-    rgbBonecoBtn.BackgroundColor3 = rgbBonecoAtivo and Color3.fromRGB(180, 0, 0) or Color3.fromRGB(0, 0, 0)
-end)
-
-task.spawn(function()
-    while true do
-        if rgbBonecoAtivo and p.Character then
-            local hue = tick() % 5 / 5
-            local corRgb = Color3.fromHSV(hue, 1, 1)
-            for _, part in pairs(p.Character:GetDescendants()) do
-                if part:IsA("BasePart") then part.Color = corRgb end
-            end
-        end
-        task.wait(0.1)
-    end
-end)
-
-invisivelBtn.MouseButton1Click:Connect(function()
-    invisivelAtivo = not invisivelAtivo
-    invisivelBtn.Text = invisivelAtivo and "Invisível: ON" or "Invisível: OFF"
-    invisivelBtn.BackgroundColor3 = invisivelAtivo and Color3.fromRGB(180, 0, 0) or Color3.fromRGB(0, 0, 0)
-    
-    local char = p.Character
-    if char then
-        for _, part in pairs(char:GetDescendants()) do
-            if part:IsA("BasePart") or part:IsA("Decal") then
-                if invisivelAtivo then
-                    if not transparenciaPersonagemOriginal[part] then
-                        transparenciaPersonagemOriginal[part] = part.Transparency
-                    end
-                    part.Transparency = 1
-                else
-                    if transparenciaPersonagemOriginal[part] then
-                        part.Transparency = transparenciaPersonagemOriginal[part]
-                    else
-                        part.Transparency = 0
-                    end
-                end
-            end
-        end
-    end
-end)
-
-dropkickBtn.MouseButton1Click:Connect(function()
-    pcall(function()
-        loadstring(game:HttpGet("https://raw.githubusercontent.com/platinww/CrustyMain/refs/heads/main/universal/DropKick.lua"))()
-        dropkickBtn.Text = "DropKick: Executado!"
-        task.delay(2, function() dropkickBtn.Text = "DropKick: Executar" end)
-    end)
-end)
-
-speedMais.MouseButton1Click:Connect(function()
-    ws = math.min(ws + 10, 200)
-    speedLabel.Text = "Speed: " .. ws
-end)
-
-speedMenos.MouseButton1Click:Connect(function()
-    ws = math.max(ws - 10, 16)
-    speedLabel.Text = "Speed: " .. ws
-end)
-
-jumpMais.MouseButton1Click:Connect(function()
-    jp = math.min(jp + 25, 400)
-    jumpLabel.Text = "Jump: " .. jp
-    if hum() then hum().JumpPower = jp end
-end)
-
-jumpMenos.MouseButton1Click:Connect(function()
-    jp = math.max(jp - 25, 50)
-    jumpLabel.Text = "Jump: " .. jp
-    if hum() then hum().JumpPower = jp end
-end)
-
-noclipBtn.MouseButton1Click:Connect(function()
-    noclipAtivo = not noclipAtivo
-    noclipBtn.Text = noclipAtivo and "Noclip: ON" or "Noclip: OFF"
-    noclipBtn.BackgroundColor3 = noclipAtivo and Color3.fromRGB(180, 0, 0) or Color3.fromRGB(0, 0, 0)
-end)
-
-flyBtn.MouseButton1Click:Connect(function()
-    flyAtivo = not flyAtivo
-    flyBtn.Text = flyAtivo and "Fly: ON" or "Fly: OFF"
-    flyBtn.BackgroundColor3 = flyAtivo and Color3.fromRGB(180, 0, 0) or Color3.fromRGB(0, 0, 0)
-    if flyAtivo then
-        pcall(function() loadstring(game:HttpGet("https://pastebin.com/raw/TV83kUPv", true))() end)
-    end
-end)
-
-touchFlingBtn.MouseButton1Click:Connect(function()
-    touchFlingAtivo = not touchFlingAtivo
-    touchFlingBtn.Text = touchFlingAtivo and "Touch Fling: ON" or "Touch Fling: OFF"
-    touchFlingBtn.BackgroundColor3 = touchFlingAtivo and Color3.fromRGB(180, 0, 0) or Color3.fromRGB(0, 0, 0)
-    pcall(function()
-        if touchFlingAtivo then loadstring(game:HttpGet("https://pastebin.com/raw/LgZwZ7ZB", true))() end
-    end)
-end)
-
--- ==================== SISTEMA DE ESP & LINE ESP ====================
-local function atualizarESP()
-    for _, plr in pairs(Pessoas:GetPlayers()) do
-        if plr ~= p then
-            if espAtivo and plr.Character and plr.Character:FindFirstChild("HumanoidRootPart") then
-                local box = espBoxes[plr]
-                if not box or box.Parent ~= plr.Character then
-                    if box then box:Destroy() end
-                    box = Instance.new("Highlight")
-                    box.FillTransparency = 1
-                    box.OutlineTransparency = 0
-                    box.OutlineColor = Color3.fromRGB(255, 0, 0)
-                    box.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
-                    box.Adornee = plr.Character
-                    box.Parent = plr.Character
-                    espBoxes[plr] = box
-                end
-                
-                local tag = espTags[plr]
-                local head = plr.Character:FindFirstChild("Head")
-                if head and (not tag or tag.Parent ~= head) then
-                    if tag then tag:Destroy() end
-                    tag = Instance.new("BillboardGui")
-                    tag.Size = UDim2.new(0, 100, 0, 40)
-                    tag.StudsOffset = Vector3.new(0, 2.5, 0)
-                    tag.AlwaysOnTop = true
-                    tag.Adornee = head
-                    
-                    local txt = Instance.new("TextLabel", tag)
-                    txt.Size = UDim2.new(1, 0, 1, 0)
-                    txt.BackgroundTransparency = 1
-                    txt.Text = "@" .. plr.Name
-                    txt.TextColor3 = Color3.fromRGB(255, 255, 255)
-                    txt.TextStrokeTransparency = 0
-                    txt.TextStrokeColor3 = Color3.fromRGB(0, 0, 0)
-                    txt.Font = Enum.Font.Code
-                    txt.TextSize = 14
-                    
-                    tag.Parent = head
-                    espTags[plr] = tag
-                end
-            else
-                if espBoxes[plr] then espBoxes[plr]:Destroy() espBoxes[plr] = nil end
-                if espTags[plr] then espTags[plr]:Destroy() espTags[plr] = nil end
-            end
-
-            -- DESENHO DE LINHA ESP VERMELHA
-            if espLineAtivo and plr.Character and plr.Character:FindFirstChild("HumanoidRootPart") then
-                local line = espTracerLines[plr]
-                if not line then
-                    line = Drawing.new("Line")
-                    line.Thickness = 1.5
-                    line.Color = Color3.fromRGB(255, 0, 0)
-                    line.Transparency = 1
-                    espTracerLines[plr] = line
-                end
-                
-                local hrp = plr.Character.HumanoidRootPart
-                local screenPos, onScreen = Camera:WorldToViewportPoint(hrp.Position)
-                
-                if onScreen then
-                    line.From = Vector2.new(Camera.ViewportSize.X / 2, 0) -- TOPO DA TELA
-                    line.To = Vector2.new(screenPos.X, screenPos.Y)
-                    line.Visible = true
-                else
-                    line.Visible = false
-                end
-            else
-                if espTracerLines[plr] then
-                    espTracerLines[plr].Visible = false
-                end
-            end
-        end
-    end
-end
-
-espBtn.MouseButton1Click:Connect(function()
-    espAtivo = not espAtivo
-    espBtn.Text = espAtivo and "ESP Box + @: ON" or "ESP Box + @: OFF"
-    espBtn.BackgroundColor3 = espAtivo and Color3.fromRGB(180, 0, 0) or Color3.fromRGB(0, 0, 0)
-    if not espAtivo then
-        for _, b in pairs(espBoxes) do if b then b:Destroy() end end
-        for _, t in pairs(espTags) do if t then t:Destroy() end end
-        espBoxes = {}
-        espTags = {}
-    end
-end)
-
-espLineBtn.MouseButton1Click:Connect(function()
-    espLineAtivo = not espLineAtivo
-    espLineBtn.Text = espLineAtivo and "ESP Line Players: ON" or "ESP Line Players: OFF"
-    espLineBtn.BackgroundColor3 = espLineAtivo and Color3.fromRGB(180, 0, 0) or Color3.fromRGB(0, 0, 0)
-    if not espLineAtivo then
-        for _, line in pairs(espTracerLines) do
-            if line then line.Visible = false end
-        end
-    end
-end)
-
-infit.MouseButton1Click:Connect(function()
-    infJumpAtivo = not infJumpAtivo
-    infit.Text = infJumpAtivo and "Infit Jump: ON" or "Infit Jump: OFF"
-    infit.BackgroundColor3 = infJumpAtivo and Color3.fromRGB(180, 0, 0) or Color3.fromRGB(0, 0, 0)
-end)
-
-UIS.JumpRequest:Connect(function()
-    if infJumpAtivo and hum() then hum():ChangeState(Enum.HumanoidStateType.Jumping) end
-end)
-
-travarServeBtn.MouseButton1Click:Connect(function()
-    travarServeAtivo = not travarServeAtivo
-    travarServeBtn.Text = travarServeAtivo and "Cuidado vc vai ser lagado☢️: ON" or "Cuidado vc vai ser lagado☢️: OFF"
-    travarServeBtn.BackgroundColor3 = travarServeAtivo and Color3.fromRGB(180, 0, 0) or Color3.fromRGB(0, 0, 0)
-    
-    if travarServeAtivo then
-        tamanhosOriginaisParts = {}
-        for _, obj in pairs(Workspace:GetDescendants()) do
-            if obj:IsA("BasePart") then
-                local isPlayerChar = false
-                for _, pl in pairs(Pessoas:GetPlayers()) do
-                    if pl.Character and obj:IsDescendantOf(pl.Character) then
-                        isPlayerChar = true
-                        break
-                    end
-                end
-                if not isPlayerChar and obj.Size.Magnitude < 50 then
-                    tamanhosOriginaisParts[obj] = obj.Size
-                    obj.Size = Vector3.new(30, 30, 30)
-                end
-            end
-        end
-    else
-        for obj, sz in pairs(tamanhosOriginaisParts) do
-            if obj and obj.Parent then obj.Size = sz end
-        end
-        tamanhosOriginaisParts = {}
-    end
-end)
-
-transMapBtn.MouseButton1Click:Connect(function()
-    transparenciaAtiva = not transparenciaAtiva
-    transMapBtn.Text = transparenciaAtiva and "Transparência: ON" or "Transparência: OFF"
-    transMapBtn.BackgroundColor3 = transparenciaAtiva and Color3.fromRGB(180, 0, 0) or Color3.fromRGB(0, 0, 0)
-
-    if transparenciaAtiva then
-        originalTransparencias = {}
-        for _, obj in pairs(Workspace:GetDescendants()) do
-            if obj:IsA("BasePart") then
-                local isPlayerChar = false
-                for _, pl in pairs(Pessoas:GetPlayers()) do
-                    if pl.Character and obj:IsDescendantOf(pl.Character) then
-                        isPlayerChar = true
-                        break
-                    end
-                end
-                if not isPlayerChar and obj.Name ~= "HumanoidRootPart" then
-                    originalTransparencias[obj] = obj.Transparency
-                    obj.Transparency = 0.9
-                end
-            end
-        end
-    else
-        for obj, trans in pairs(originalTransparencias) do
-            if obj and obj.Parent then obj.Transparency = trans end
-        end
-        originalTransparencias = {}
-    end
-end)
-
-allItensBtn.MouseButton1Click:Connect(function()
-    pcall(function()
-        loadstring(game:HttpGet("https://raw.githubusercontent.com/Ahma174/Fake-Gamepasses/refs/heads/main/V4"))()
-    end)
-end)
-
-clickTpBtn.MouseButton1Click:Connect(function()
-    local backpack = p:FindFirstChildOfClass("Backpack")
-    if not backpack then return end
-    if p.Character and p.Character:FindFirstChild("Click TP") or backpack:FindFirstChild("Click TP") then return end
-
-    local tool = Instance.new("Tool")
-    tool.Name = "Click TP"
-    tool.RequiresHandle = false
-    tool.Parent = backpack
-
-    tool.Activated:Connect(function()
-        local hrp = p.Character and p.Character:FindFirstChild("HumanoidRootPart")
-        if hrp then
-            hrp.CFrame = CFrame.new(Mouse.Hit.Position + Vector3.new(0, 3, 0))
-        end
-    end)
-end)
-
-RunService.RenderStepped:Connect(function()
-    local char = p.Character
-    local h = hum()
-
-    if h then
-        if ws > 16 then h.WalkSpeed = ws end
-        if jp > 50 then h.JumpPower = jp end
-    end
-
-    if noclipAtivo and char then
-        for _, part in pairs(char:GetDescendants()) do
-            if part:IsA("BasePart") then part.CanCollide = false end
-        end
-    end
-
-    if hitboxSize > 2 then aplicarHitboxDireta() end
-
-    if espAtivo or espLineAtivo then
-        atualizarESP()
-    end
-
-    if aimbotAtivo or aimbotApenasAssassinoAtivo then
-        fovCircle.Position = Vector2.new(Camera.ViewportSize.X / 2, Camera.ViewportSize.Y / 2)
-        local alvoParte = obterAlvoAimbot()
-        if alvoParte then
-            Camera.CFrame = CFrame.new(Camera.CFrame.Position, alvoParte.Position)
-        end
-    else
-        if not aimbotAtivo and not aimbotApenasAssassinoAtivo then
-            fovCircle.Visible = false
-        end
-    end
-
-    if espectandoAtivo and jogadorSelecionado and jogadorSelecionado.Character then
-        local targetHumanoid = jogadorSelecionado.Character:FindFirstChildOfClass("Humanoid")
-        if targetHumanoid then
-            Camera.CameraType = Enum.CameraType.Custom
-            Camera.CameraSubject = targetHumanoid
-        end
-    end
-end)
-
-excluir.MouseButton1Click:Connect(function()
-    for _, l in pairs(espTracerLines) do if l then l:Remove() end end
-    fovCircle:Remove()
-    gui:Destroy()
-end)
--- ==================== SISTEMA DE KEY (PRIMEIRO) ====================
-local KEY_CORRETA = "157"
-
-local p = game.Players.LocalPlayer
-local PlayerGui = p:WaitForChild("PlayerGui")
-
-local keyGui = Instance.new("ScreenGui", PlayerGui)
-keyGui.Name = "LorenzoKeySystem"
-keyGui.ResetOnSpawn = false
-
-local keyFrame = Instance.new("Frame", keyGui)
-keyFrame.Size = UDim2.new(0, 300, 0, 180)
-keyFrame.Position = UDim2.new(0.5, -150, 0.5, -90)
-keyFrame.BackgroundColor3 = Color3.fromRGB(10, 10, 10)
-keyFrame.BorderSizePixel = 0
-keyFrame.Active = true
-keyFrame.Draggable = true
-
-local cornerKey = Instance.new("UICorner", keyFrame)
-cornerKey.CornerRadius = UDim.new(0, 10)
-
-local strokeKey = Instance.new("UIStroke", keyFrame)
-strokeKey.Color = Color3.fromRGB(255, 0, 0)
-strokeKey.Thickness = 2
-
-local titleKey = Instance.new("TextLabel", keyFrame)
-titleKey.Size = UDim2.new(1, 0, 0, 35)
-titleKey.BackgroundTransparency = 1
-titleKey.Text = "SISTEMA DE KEY"
-titleKey.TextColor3 = Color3.fromRGB(255, 0, 0)
-titleKey.Font = Enum.Font.Code
-titleKey.TextSize = 18
-
-local textBoxKey = Instance.new("TextBox", keyFrame)
-textBoxKey.Size = UDim2.new(0.8, 0, 0, 35)
-textBoxKey.Position = UDim2.new(0.1, 0, 0.3, 0)
-textBoxKey.BackgroundColor3 = Color3.fromRGB(20, 20, 20)
-textBoxKey.TextColor3 = Color3.fromRGB(255, 255, 255)
-textBoxKey.PlaceholderText = "Digite a Key aqui..."
-textBoxKey.PlaceholderColor3 = Color3.fromRGB(150, 150, 150)
-textBoxKey.Font = Enum.Font.Code
-textBoxKey.TextSize = 14
-textBoxKey.Text = ""
-
-local cornerBox = Instance.new("UICorner", textBoxKey)
-cornerBox.CornerRadius = UDim.new(0, 6)
-
-local btnEntrar = Instance.new("TextButton", keyFrame)
-btnEntrar.Size = UDim2.new(0.8, 0, 0, 35)
-btnEntrar.Position = UDim2.new(0.1, 0, 0.6, 10)
-btnEntrar.BackgroundColor3 = Color3.fromRGB(180, 0, 0)
-btnEntrar.TextColor3 = Color3.fromRGB(255, 255, 255)
-btnEntrar.Text = "ENTRAR"
-btnEntrar.Font = Enum.Font.Code
-btnEntrar.TextSize = 16
-
-local cornerBtn = Instance.new("UICorner", btnEntrar)
-cornerBtn.CornerRadius = UDim.new(0, 6)
-
-local keyAprovada = false
-
-btnEntrar.MouseButton1Click:Connect(function()
-    if textBoxKey.Text == KEY_CORRETA then
-        keyAprovada = true
-        keyGui:Destroy()
-    else
-        textBoxKey.Text = ""
-        textBoxKey.PlaceholderText = "Key Incorreta!"
-        textBoxKey.PlaceholderColor3 = Color3.fromRGB(255, 50, 50)
-    end
-end)
-
-repeat task.wait() until keyAprovada
-
--- ==================== TELA PRETA DE INTRO ====================
-local introGui = Instance.new("ScreenGui", PlayerGui)
-introGui.DisplayOrder = 9999
-introGui.ResetOnSpawn = false
-
-local fundoPreto = Instance.new("Frame", introGui)
-fundoPreto.Size = UDim2.new(1, 0, 1, 0)
-fundoPreto.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
-fundoPreto.BorderSizePixel = 0
-
-local textoIntro = Instance.new("TextLabel", fundoPreto)
-textoIntro.Size = UDim2.new(1, 0, 1, 0)
-textoIntro.BackgroundTransparency = 1
-textoIntro.Text = "Lorenzo Hub"
-textoIntro.TextColor3 = Color3.fromRGB(255, 0, 0)
-textoIntro.TextSize = 80
-textoIntro.Font = Enum.Font.Code
-
-task.wait(2.5)
-
-for i = 0, 1, 0.05 do
-    fundoPreto.BackgroundTransparency = i
-    textoIntro.TextTransparency = i
-    task.wait(0.04)
-end
-introGui:Destroy()
-
--- ==================== VARIÁVEIS PRINCIPAIS ====================
-local Pessoas = game:GetService("Players")
-local UIS = game:GetService("UserInputService")
-local RunService = game:GetService("RunService")
-local Workspace = game:GetService("Workspace")
-local Camera = Workspace.CurrentCamera
-local Mouse = p:GetMouse()
-
-if p.PlayerGui:FindFirstChild("xX_XxHub") then
-    p.PlayerGui.xX_XxHub:Destroy()
-end
-
-local gui = Instance.new("ScreenGui")
-gui.Name = "xX_XxHub"
-gui.ResetOnSpawn = false
-gui.Parent = p:WaitForChild("PlayerGui")
-
-local function addCorner(parent, radius)
-    local corner = Instance.new("UICorner")
-    corner.CornerRadius = UDim.new(0, radius or 8)
-    corner.Parent = parent
-    return corner
-end
-
--- ==================== VARIÁVEIS DE ESTADO ====================
-local ws = 16
-local jp = 50
-local hitboxSize = 2 
-
-local infJumpAtivo = false
-local noclipAtivo = false
-local flyAtivo = false
-local touchFlingAtivo = false
-local espAtivo = false
-local espLineAtivo = false
-local travarServeAtivo = false
-local transparenciaAtiva = false
-local invisivelAtivo = false
-local rgbBonecoAtivo = false
-local painelRgbAtivo = true 
-local corPainelAtual = Color3.fromRGB(255, 0, 0)
-local espectandoAtivo = false
-local aimbotAtivo = false
-local aimbotParteAlvo = "Head"
-local walkFlingAtivado = false
-local conexaoWalkFling = nil
-
-local teclaAtalho = nil
-local aguardandoTecla = false
-local temaAtual = "padrao"
-local tituloForaAtivo = true
-
--- MM2 ESP & RECURSOS
-local mm2AssassinoAtivo = false
-local mm2XerifeAtivo = false
-local mm2InocenteAtivo = false
-local autoTpArmaAtivo = false
-local aimbotApenasAssassinoAtivo = false
-local mm2Boxes = {}
-local mm2Tags = {}
-local mm2TracerLines = {}
-
-local originalTransparencias = {}
-local tamanhosOriginaisParts = {}
-local transparenciaPersonagemOriginal = {}
-local espBoxes = {}
-local espTags = {}
-local espTracerLines = {}
-local tamanhosOriginaisHrps = {}
-local c00lkiddAtivo = false
-local jogadorSelecionado = nil
-local alvoUltSelecionado = nil
-local jaAutoPegouArma = false
-
--- Função para localizar a Arma do Xerife no chão
-local function encontrarArmaNoChao()
-    for _, obj in pairs(Workspace:GetChildren()) do
-        if obj.Name == "GunDrop" or obj.Name == "SheriffGun" then
-            return obj
-        end
-    end
-    for _, obj in pairs(Workspace:GetDescendants()) do
-        if (obj:IsA("Tool") or obj:IsA("Model")) and (obj.Name == "GunDrop" or obj.Name == "Gun" or obj.Name == "SheriffGun") then
-            if not obj:IsDescendantOf(Pessoas) then
-                return obj
-            end
-        end
-    end
-    return nil
-end
-
--- FOV AIMBOT
-local fovCircle = Drawing.new("Circle")
-fovCircle.Visible = false
-fovCircle.Transparency = 0.7
-fovCircle.Thickness = 2
-fovCircle.Color = Color3.fromRGB(255, 0, 0)
-fovCircle.Filled = false
-fovCircle.Radius = 100
-fovCircle.Position = Vector2.new(Camera.ViewportSize.X / 2, Camera.ViewportSize.Y / 2)
-
--- ==================== JANELA PRINCIPAL ====================
-local f = Instance.new("Frame", gui)
-f.Size = UDim2.new(0, 340, 0, 420)
-f.Position = UDim2.new(0.5, -170, 0.5, -210)
-f.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
-f.BorderSizePixel = 0
-f.Active = true
-f.Draggable = true 
-f.Visible = true
-addCorner(f, 12)
-
-local strokeMain = Instance.new("UIStroke", f)
-strokeMain.Thickness = 2
-strokeMain.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
-strokeMain.Color = Color3.fromRGB(255, 0, 0)
-
-local titulo = Instance.new("TextLabel", f)
-titulo.Size = UDim2.new(1, -40, 0, 30)
-titulo.Position = UDim2.new(0, 10, 0, 5)
-titulo.Text = "Lorenzo Hub"
-titulo.Font = Enum.Font.Code
-titulo.TextSize = 16
-titulo.TextColor3 = Color3.fromRGB(255, 0, 0)
-titulo.TextXAlignment = Enum.TextXAlignment.Left
-titulo.BackgroundTransparency = 1
-titulo.ZIndex = 2
-
-local fechar = Instance.new("TextButton", f)
-fechar.Size = UDim2.new(0, 24, 0, 24)
-fechar.Position = UDim2.new(1, -30, 0, 5)
-fechar.Text = "✕"
-fechar.Font = Enum.Font.GothamBold
-fechar.TextSize = 13
-fechar.TextColor3 = Color3.fromRGB(255, 0, 0)
-fechar.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
-fechar.BorderSizePixel = 0
-addCorner(fechar, 6)
-fechar.ZIndex = 2
-
--- ==================== ÁREA DE CONTEÚDO ====================
-local function criarAreaConteudo()
-    local sc = Instance.new("ScrollingFrame", f)
-    sc.Size = UDim2.new(1, -115, 1, -45)
-    sc.Position = UDim2.new(0, 10, 0, 38)
-    sc.BackgroundTransparency = 1
-    sc.ScrollBarThickness = 4
-    sc.Visible = false
-    sc.ZIndex = 2
-    return sc
-end
-
-local abaJogador = criarAreaConteudo()
-abaJogador.CanvasSize = UDim2.new(0, 0, 0, 720)
-abaJogador.Visible = true
-
-local abaLista = criarAreaConteudo()
-abaLista.CanvasSize = UDim2.new(0, 0, 0, 300)
-
-local abaScripts = criarAreaConteudo()
-abaScripts.CanvasSize = UDim2.new(0, 0, 0, 400)
-
-local abaMm2 = criarAreaConteudo()
-abaMm2.CanvasSize = UDim2.new(0, 0, 0, 420)
-
-local abaConfig = criarAreaConteudo()
-abaConfig.CanvasSize = UDim2.new(0, 0, 0, 560)
-
--- ==================== PAINEL DAS ABAS ====================
-local sidebar = Instance.new("Frame", f)
-sidebar.Size = UDim2.new(0, 85, 1, -45)
-sidebar.Position = UDim2.new(1, -95, 0, 38)
-sidebar.BackgroundTransparency = 1
-sidebar.ZIndex = 2
-
-local function criarAbaBtn(txt, yPos)
-    local b = Instance.new("TextButton", sidebar)
-    b.Size = UDim2.new(1, 0, 0, 26)
-    b.Position = UDim2.new(0, 0, 0, yPos)
-    b.Text = txt
-    b.Font = Enum.Font.Code
-    b.TextSize = 9
-    b.TextColor3 = Color3.fromRGB(200, 150, 150)
-    b.BackgroundTransparency = 0.5
-    b.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
-    b.BorderSizePixel = 0
-    b.ZIndex = 2
-    addCorner(b, 6)
-    return b
-end
-
-local abaJogadorBtn = criarAbaBtn("Jogador", 0)
-abaJogadorBtn.BackgroundTransparency = 0.2
-abaJogadorBtn.BackgroundColor3 = Color3.fromRGB(180, 0, 0)
-abaJogadorBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
-
-local abaListaBtn = criarAbaBtn("Pessoas", 30)
-local abaScriptsBtn = criarAbaBtn("Scripts", 60)
-local abaMm2Btn = criarAbaBtn("Murder Mystery", 90)
-local abaConfigBtn = criarAbaBtn("Configurar", 120)
-
-local function mudarAba(ativa)
-    abaJogador.Visible = (ativa == 1)
-    abaLista.Visible = (ativa == 2)
-    abaScripts.Visible = (ativa == 3)
-    abaMm2.Visible = (ativa == 4)
-    abaConfig.Visible = (ativa == 5)
-
-    abaJogadorBtn.BackgroundTransparency = (ativa == 1) and 0.2 or 0.5
-    abaJogadorBtn.BackgroundColor3 = (ativa == 1) and Color3.fromRGB(180, 0, 0) or Color3.fromRGB(0, 0, 0)
-    abaJogadorBtn.TextColor3 = (ativa == 1) and Color3.fromRGB(255, 255, 255) or Color3.fromRGB(200, 150, 150)
-
-    abaListaBtn.BackgroundTransparency = (ativa == 2) and 0.2 or 0.5
-    abaListaBtn.BackgroundColor3 = (ativa == 2) and Color3.fromRGB(180, 0, 0) or Color3.fromRGB(0, 0, 0)
-    abaListaBtn.TextColor3 = (ativa == 2) and Color3.fromRGB(255, 255, 255) or Color3.fromRGB(200, 150, 150)
-
-    abaScriptsBtn.BackgroundTransparency = (ativa == 3) and 0.2 or 0.5
-    abaScriptsBtn.BackgroundColor3 = (ativa == 3) and Color3.fromRGB(180, 0, 0) or Color3.fromRGB(0, 0, 0)
-    abaScriptsBtn.TextColor3 = (ativa == 3) and Color3.fromRGB(255, 255, 255) or Color3.fromRGB(200, 150, 150)
-
-    abaMm2Btn.BackgroundTransparency = (ativa == 4) and 0.2 or 0.5
-    abaMm2Btn.BackgroundColor3 = (ativa == 4) and Color3.fromRGB(180, 0, 0) or Color3.fromRGB(0, 0, 0)
-    abaMm2Btn.TextColor3 = (ativa == 4) and Color3.fromRGB(255, 255, 255) or Color3.fromRGB(200, 150, 150)
-
-    abaConfigBtn.BackgroundTransparency = (ativa == 5) and 0.2 or 0.5
-    abaConfigBtn.BackgroundColor3 = (ativa == 5) and Color3.fromRGB(180, 0, 0) or Color3.fromRGB(0, 0, 0)
-    abaConfigBtn.TextColor3 = (ativa == 5) and Color3.fromRGB(255, 255, 255) or Color3.fromRGB(200, 150, 150)
-end
-
-abaJogadorBtn.MouseButton1Click:Connect(function() mudarAba(1) end)
-abaListaBtn.MouseButton1Click:Connect(function() mudarAba(2) end)
-abaScriptsBtn.MouseButton1Click:Connect(function() mudarAba(3) end)
-abaMm2Btn.MouseButton1Click:Connect(function() mudarAba(4) end)
-abaConfigBtn.MouseButton1Click:Connect(function() mudarAba(5) end)
-
-local todosBotoes = {}
-
-local function criarBtn(parent, txt, pos, size)
-    local b = Instance.new("TextButton", parent)
-    b.Size = size or UDim2.new(1, 0, 0, 28)
-    b.Position = pos
-    b.Text = txt
-    b.Font = Enum.Font.Code
-    b.TextSize = 11
-    b.TextColor3 = Color3.fromRGB(255, 200, 200)
-    b.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
-    b.BorderSizePixel = 0
-    b.ZIndex = 2
-    addCorner(b, 6)
-    table.insert(todosBotoes, b)
-    return b
-end
-
--- ==================== TÍTULO LORENZO FORA DO PAINEL ====================
-local titleButton = Instance.new("TextButton", gui)
-titleButton.Name = "TitleLorenzo"
-titleButton.Position = UDim2.new(0.5, 0, 0, 2) 
-titleButton.AnchorPoint = Vector2.new(0.5, 0)
-titleButton.Size = UDim2.new(0, 200, 0, 35)
-titleButton.BackgroundTransparency = 1 
-titleButton.Font = Enum.Font.GothamBold
-titleButton.Text = "Lorenzo"
-titleButton.TextColor3 = Color3.fromRGB(255, 255, 255) 
-titleButton.TextSize = 20
-titleButton.TextStrokeTransparency = 0.5 
-titleButton.ZIndex = 10
-titleButton.Visible = true
-
-titleButton.MouseButton1Click:Connect(function()
-    f.Visible = not f.Visible
-end)
-
--- ==================== APLICAÇÃO DE TEMAS ====================
-local function aplicarTema(nomeTema)
-    temaAtual = nomeTema
-    painelRgbAtivo = false
-    
-    if nomeTema == "hacker" then
-        corPainelAtual = Color3.fromRGB(0, 255, 0)
-        f.BackgroundColor3 = Color3.fromRGB(5, 15, 5)
-        strokeMain.Color = Color3.fromRGB(0, 255, 0)
-        titulo.TextColor3 = Color3.fromRGB(0, 255, 0)
-        titulo.Font = Enum.Font.Code
-        for _, btn in pairs(todosBotoes) do
-            btn.BackgroundColor3 = Color3.fromRGB(0, 25, 0)
-            btn.TextColor3 = Color3.fromRGB(0, 255, 0)
-            btn.Font = Enum.Font.Code
-        end
-    elseif nomeTema == "minecraft" then
-        corPainelAtual = Color3.fromRGB(60, 39, 24)
-        f.BackgroundColor3 = Color3.fromRGB(116, 82, 58)
-        strokeMain.Color = Color3.fromRGB(60, 39, 24)
-        titulo.TextColor3 = Color3.fromRGB(255, 255, 255)
-        titulo.Font = Enum.Font.GothamBold
-        for _, btn in pairs(todosBotoes) do
-            btn.BackgroundColor3 = Color3.fromRGB(139, 139, 139)
-            btn.TextColor3 = Color3.fromRGB(255, 255, 255)
-            btn.Font = Enum.Font.GothamBold
-        end
-    elseif nomeTema == "tubers93" then
-        corPainelAtual = Color3.fromRGB(255, 0, 51)
-        f.BackgroundColor3 = Color3.fromRGB(10, 0, 0)
-        strokeMain.Color = Color3.fromRGB(255, 0, 51)
-        titulo.TextColor3 = Color3.fromRGB(255, 0, 51)
-        titulo.Font = Enum.Font.SourceSansBold
-        for _, btn in pairs(todosBotoes) do
-            btn.BackgroundColor3 = Color3.fromRGB(40, 0, 0)
-            btn.TextColor3 = Color3.fromRGB(255, 0, 51)
-            btn.Font = Enum.Font.SourceSansBold
-        end
-    elseif nomeTema == "padrao" then
-        painelRgbAtivo = true
-        f.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
-        titulo.Font = Enum.Font.Code
-        for _, btn in pairs(todosBotoes) do
-            btn.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
-            btn.TextColor3 = Color3.fromRGB(255, 200, 200)
-            btn.Font = Enum.Font.Code
-        end
-    end
-end
-
--- ==================== FUNÇÃO FLING ====================
-local function FlingNoAlvo(alvo)
-    local meuChar = p.Character
-    local alvoChar = alvo.Character
-    
-    if meuChar and alvoChar and meuChar:FindFirstChild("HumanoidRootPart") and alvoChar:FindFirstChild("HumanoidRootPart") then
-        local hrp = meuChar.HumanoidRootPart
-        local hrpAlvo = alvoChar.HumanoidRootPart
-        local humanoid = meuChar:FindFirstChildOfClass("Humanoid")
-        local posicaoOriginal = hrp.CFrame
-        
-        for _, v in pairs(meuChar:GetDescendants()) do
-            if v:IsA("BasePart") then v.CanCollide = false end
-        end
-        if humanoid then humanoid.PlatformStand = true end
-        
-        local bodyVelocity = Instance.new("BodyVelocity")
-        bodyVelocity.MaxForce = Vector3.new(math.huge, math.huge, math.huge)
-        bodyVelocity.Velocity = Vector3.new(0, 0, 0)
-        bodyVelocity.Parent = hrp
-        
-        local bodyAngularVelocity = Instance.new("BodyAngularVelocity")
-        bodyAngularVelocity.MaxTorque = Vector3.new(math.huge, math.huge, math.huge)
-        bodyAngularVelocity.AngularVelocity = Vector3.new(0, 50000, 0)
-        bodyAngularVelocity.Parent = hrp
-        
-        local tempoInicio = tick()
-        while tick() - tempoInicio < 0.6 do
-            if hrpAlvo and hrpAlvo.Parent and hrp and hrp.Parent then
-                hrp.CFrame = hrpAlvo.CFrame
-                bodyVelocity.Velocity = Vector3.new(math.random(-300, 300), 4000, math.random(-300, 300))
-            end
-            task.wait()
-        end
-        
-        bodyAngularVelocity:Destroy()
-        bodyVelocity:Destroy()
-        if humanoid then humanoid.PlatformStand = false end
-        
-        for _, v in pairs(meuChar:GetDescendants()) do
-            if v:IsA("BasePart") then v.CanCollide = true end
-        end
-        
-        if hrp and hrp.Parent then
-            hrp.CFrame = posicaoOriginal
-            hrp.AssemblyLinearVelocity = Vector3.new(0, 0, 0)
-            hrp.AssemblyAngularVelocity = Vector3.new(0, 0, 0)
-        end
-    end
-end
-
--- ==================== ABA PESSOAS & MINI PAINEL ====================
-local containerLista = Instance.new("ScrollingFrame", abaLista)
-containerLista.Size = UDim2.new(1, 0, 1, 0)
-containerLista.BackgroundTransparency = 1
-containerLista.ScrollBarThickness = 4
-containerLista.CanvasSize = UDim2.new(0, 0, 0, 0)
-containerLista.ZIndex = 2
-
-local miniPainel = Instance.new("Frame", gui)
-miniPainel.Size = UDim2.new(0, 190, 0, 125)
-miniPainel.Position = UDim2.new(0.5, -95, 0.5, -62)
-miniPainel.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
-miniPainel.BorderSizePixel = 0
-miniPainel.Visible = false
-miniPainel.Active = true
-miniPainel.Draggable = true
-miniPainel.ZIndex = 15
-addCorner(miniPainel, 8)
-
-local miniStroke = Instance.new("UIStroke", miniPainel)
-miniStroke.Color = Color3.fromRGB(255, 0, 0)
-miniStroke.Thickness = 2
-
-local miniLabel = Instance.new("TextLabel", miniPainel)
-miniLabel.Size = UDim2.new(1, 0, 0, 22)
-miniLabel.Position = UDim2.new(0, 0, 0, 4)
-miniLabel.Text = "Alvo: Nenhum"
-miniLabel.Font = Enum.Font.Code
-miniLabel.TextSize = 11
-miniLabel.TextColor3 = Color3.fromRGB(255, 255, 0)
-miniLabel.BackgroundTransparency = 1
-miniLabel.ZIndex = 16
-
-local tpMiniBtn = Instance.new("TextButton", miniPainel)
-tpMiniBtn.Size = UDim2.new(0.28, 0, 0, 28)
-tpMiniBtn.Position = UDim2.new(0.03, 0, 0, 28)
-tpMiniBtn.Text = "TP"
-tpMiniBtn.Font = Enum.Font.Code
-tpMiniBtn.TextSize = 11
-tpMiniBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
-tpMiniBtn.BackgroundColor3 = Color3.fromRGB(120, 0, 0)
-tpMiniBtn.BorderSizePixel = 0
-tpMiniBtn.ZIndex = 16
-addCorner(tpMiniBtn, 5)
-
-local viewMiniBtn = Instance.new("TextButton", miniPainel)
-viewMiniBtn.Size = UDim2.new(0.31, 0, 0, 28)
-viewMiniBtn.Position = UDim2.new(0.34, 0, 0, 28)
-viewMiniBtn.Text = "View: OFF"
-viewMiniBtn.Font = Enum.Font.Code
-viewMiniBtn.TextSize = 10
-viewMiniBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
-viewMiniBtn.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
-viewMiniBtn.BorderSizePixel = 0
-viewMiniBtn.ZIndex = 16
-addCorner(viewMiniBtn, 5)
-
-local flingMiniBtn = Instance.new("TextButton", miniPainel)
-flingMiniBtn.Size = UDim2.new(0.29, 0, 0, 28)
-flingMiniBtn.Position = UDim2.new(0.68, 0, 0, 28)
-flingMiniBtn.Text = "Fling"
-flingMiniBtn.Font = Enum.Font.Code
-flingMiniBtn.TextSize = 11
-flingMiniBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
-flingMiniBtn.BackgroundColor3 = Color3.fromRGB(150, 0, 0)
-flingMiniBtn.BorderSizePixel = 0
-flingMiniBtn.ZIndex = 16
-addCorner(flingMiniBtn, 5)
-
-local fecharMini = Instance.new("TextButton", miniPainel)
-fecharMini.Size = UDim2.new(0.94, 0, 0, 24)
-fecharMini.Position = UDim2.new(0.03, 0, 0, 68)
-fecharMini.Text = "Fechar"
-fecharMini.Font = Enum.Font.Code
-fecharMini.TextSize = 10
-fecharMini.TextColor3 = Color3.fromRGB(200, 150, 150)
-fecharMini.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
-fecharMini.BorderSizePixel = 0
-fecharMini.ZIndex = 16
-addCorner(fecharMini, 5)
-
-fecharMini.MouseButton1Click:Connect(function()
-    miniPainel.Visible = false
-    espectandoAtivo = false
-    viewMiniBtn.Text = "View: OFF"
-    viewMiniBtn.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
-    Camera.CameraType = Enum.CameraType.Custom
-    if p.Character and p.Character:FindFirstChildOfClass("Humanoid") then
-        Camera.CameraSubject = p.Character:FindFirstChildOfClass("Humanoid")
-    end
-    jogadorSelecionado = nil
-end)
-
-tpMiniBtn.MouseButton1Click:Connect(function()
-    if jogadorSelecionado and jogadorSelecionado.Character and jogadorSelecionado.Character:FindFirstChild("HumanoidRootPart") then
-        local hrp = p.Character and p.Character:FindFirstChild("HumanoidRootPart")
-        if hrp then
-            hrp.CFrame = jogadorSelecionado.Character.HumanoidRootPart.CFrame + Vector3.new(0, 3, 0)
-        end
-    end
-end)
-
-flingMiniBtn.MouseButton1Click:Connect(function()
-    if jogadorSelecionado then FlingNoAlvo(jogadorSelecionado) end
-end)
-
-viewMiniBtn.MouseButton1Click:Connect(function()
-    espectandoAtivo = not espectandoAtivo
-    viewMiniBtn.Text = espectandoAtivo and "View: ON" or "View: OFF"
-    viewMiniBtn.BackgroundColor3 = espectandoAtivo and Color3.fromRGB(180, 0, 0) or Color3.fromRGB(0, 0, 0)
-    
-    if espectandoAtivo and jogadorSelecionado and jogadorSelecionado.Character then
-        local humanoid = jogadorSelecionado.Character:FindFirstChildOfClass("Humanoid")
-        if humanoid then
-            Camera.CameraType = Enum.CameraType.Custom
-            Camera.CameraSubject = humanoid
-        end
-    else
-        Camera.CameraType = Enum.CameraType.Custom
-        if p.Character and p.Character:FindFirstChildOfClass("Humanoid") then
-            Camera.CameraSubject = p.Character:FindFirstChildOfClass("Humanoid")
-        end
-    end
-end)
-
-local function atualizarListaPessoas()
-    for _, v in pairs(containerLista:GetChildren()) do
-        if v:IsA("TextButton") then v:Destroy() end
-    end
-    
-    local y = 0
-    for _, plr in pairs(Pessoas:GetPlayers()) do
-        if plr ~= p then
-            local btn = Instance.new("TextButton", containerLista)
-            btn.Size = UDim2.new(1, 0, 0, 28)
-            btn.Position = UDim2.new(0, 0, 0, y)
-            btn.Text = plr.Name
-            btn.Font = Enum.Font.Code
-            btn.TextSize = 11
-            btn.TextColor3 = Color3.fromRGB(255, 255, 255)
-            btn.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
-            btn.BorderSizePixel = 0
-            btn.ZIndex = 2
-            addCorner(btn, 6)
-            
-            btn.MouseButton1Click:Connect(function()
-                jogadorSelecionado = plr
-                miniLabel.Text = "Alvo: " .. plr.Name
-                miniPainel.Visible = true
-            end)
-            y = y + 32
-        end
-    end
-    containerLista.CanvasSize = UDim2.new(0, 0, 0, y)
-end
-
-Pessoas.PlayerAdded:Connect(atualizarListaPessoas)
-Pessoas.PlayerRemoving:Connect(atualizarListaPessoas)
-task.spawn(atualizarListaPessoas)
-
--- ==================== ABA MURDER MYSTERY (MM2) ====================
-local mm2AssassinoBtn = criarBtn(abaMm2, "Ver Assassinos: OFF", UDim2.new(0, 0, 0, 0))
-local mm2XerifeBtn = criarBtn(abaMm2, "Ver Xerifes/Heróis: OFF", UDim2.new(0, 0, 0, 35))
-local mm2InocenteBtn = criarBtn(abaMm2, "Ver Inocentes: OFF", UDim2.new(0, 0, 0, 70))
-local autoTpArmaBtn = criarBtn(abaMm2, "TP até a Arma: OFF", UDim2.new(0, 0, 0, 105))
-local killAllFacaBtn = criarBtn(abaMm2, "Puxar Hitbox p/ Mim (Murder Kill All)", UDim2.new(0, 0, 0, 140))
-local aimbotAssassinoBtn = criarBtn(abaMm2, "Aimbot Apenas no Assassino: OFF", UDim2.new(0, 0, 0, 175))
-
-killAllFacaBtn.BackgroundColor3 = Color3.fromRGB(150, 0, 0)
-
-mm2AssassinoBtn.MouseButton1Click:Connect(function()
-    mm2AssassinoAtivo = not mm2AssassinoAtivo
-    mm2AssassinoBtn.Text = mm2AssassinoAtivo and "Ver Assassinos: ON" or "Ver Assassinos: OFF"
-    mm2AssassinoBtn.BackgroundColor3 = mm2AssassinoAtivo and Color3.fromRGB(180, 0, 0) or Color3.fromRGB(0, 0, 0)
-end)
-
-mm2XerifeBtn.MouseButton1Click:Connect(function()
-    mm2XerifeAtivo = not mm2XerifeAtivo
-    mm2XerifeBtn.Text = mm2XerifeAtivo and "Ver Xerifes/Heróis: ON" or "Ver Xerifes/Heróis: OFF"
-    mm2XerifeBtn.BackgroundColor3 = mm2XerifeAtivo and Color3.fromRGB(0, 100, 180) or Color3.fromRGB(0, 0, 0)
-end)
-
-mm2InocenteBtn.MouseButton1Click:Connect(function()
-    mm2InocenteAtivo = not mm2InocenteAtivo
-    mm2InocenteBtn.Text = mm2InocenteAtivo and "Ver Inocentes: ON" or "Ver Inocentes: OFF"
-    mm2InocenteBtn.BackgroundColor3 = mm2InocenteAtivo and Color3.fromRGB(0, 150, 0) or Color3.fromRGB(0, 0, 0)
-end)
-
-autoTpArmaBtn.MouseButton1Click:Connect(function()
-    autoTpArmaAtivo = not autoTpArmaAtivo
-    autoTpArmaBtn.Text = autoTpArmaAtivo and "TP até a Arma: ON" or "TP até a Arma: OFF"
-    autoTpArmaBtn.BackgroundColor3 = autoTpArmaAtivo and Color3.fromRGB(180, 0, 0) or Color3.fromRGB(0, 0, 0)
-    jaAutoPegouArma = false
-end)
-
-aimbotAssassinoBtn.MouseButton1Click:Connect(function()
-    aimbotApenasAssassinoAtivo = not aimbotApenasAssassinoAtivo
-    aimbotAssassinoBtn.Text = aimbotApenasAssassinoAtivo and "Aimbot Apenas no Assassino: ON" or "Aimbot Apenas no Assassino: OFF"
-    aimbotAssassinoBtn.BackgroundColor3 = aimbotApenasAssassinoAtivo and Color3.fromRGB(180, 0, 0) or Color3.fromRGB(0, 0, 0)
-    fovCircle.Visible = aimbotApenasAssassinoAtivo or aimbotAtivo
-end)
-
-killAllFacaBtn.MouseButton1Click:Connect(function()
-    pcall(function()
-        local meuChar = p.Character
-        if not meuChar or not meuChar:FindFirstChild("HumanoidRootPart") then return end
-        local hrp = meuChar.HumanoidRootPart
-        
-        local tool = meuChar:FindFirstChildOfClass("Tool")
-        if not tool then
-            local backpack = p:FindFirstChildOfClass("Backpack")
-            if backpack then
-                for _, item in pairs(backpack:GetChildren()) do
-                    if item:IsA("Tool") and (item.Name:lower():find("knife") or item.Name:lower():find("faca")) then
-                        tool = item
-                        tool.Parent = meuChar
-                        break
-                    end
-                end
-            end
-        end
-        
-        for _, plr in pairs(Pessoas:GetPlayers()) do
-            if plr ~= p and plr.Character and plr.Character:FindFirstChild("HumanoidRootPart") then
-                local alvHrp = plr.Character.HumanoidRootPart
-                alvHrp.CFrame = hrp.CFrame * CFrame.new(0, 0, -2)
-                alvHrp.CanCollide = false
-            end
-        end
-        
-        task.wait(0.1)
-        if tool and tool.Parent == meuChar then tool:Activate() end
-    end)
-end)
-
-local function detectarPapelMM2(plr)
-    local char = plr.Character
-    local backpack = plr:FindFirstChildOfClass("Backpack")
-    local temFaca, temArma = false, false
-    
-    local function verificarObjeto(obj)
-        if obj:IsA("Tool") then
-            local nome = obj.Name:lower()
-            if nome:find("knife") or nome:find("faca") then temFaca = true
-            elseif nome:find("gun") or nome:find("revolver") or nome:find("arma") then temArma = true end
-        end
-    end
-    
-    if char then for _, v in pairs(char:GetChildren()) do verificarObjeto(v) end end
-    if backpack then for _, v in pairs(backpack:GetChildren()) do verificarObjeto(v) end end
-    
-    if temFaca then return "Murderer"
-    elseif temArma then return "Sheriff" end
-    return "Innocent"
-end
-
--- ==================== AUTOMATIZAÇÃO TP ARMA E CHAMS MM2 ====================
-RunService.RenderStepped:Connect(function()
-    -- TELEPORT AUTOMÁTICO SE A ARMA CAIR NO CHÃO
-    if autoTpArmaAtivo then
-        local arma = encontrarArmaNoChao()
-        if arma and not jaAutoPegouArma then
-            local meuChar = p.Character
-            local hrp = meuChar and meuChar:FindFirstChild("HumanoidRootPart")
-            if hrp then
-                jaAutoPegouArma = true
-                local cfOriginal = hrp.CFrame
-                local cfArma = arma:IsA("BasePart") and arma.CFrame or arma:GetPivot()
-                
-                hrp.CFrame = cfArma + Vector3.new(0, 2, 0)
-                task.wait(0.3)
-                hrp.CFrame = cfOriginal
-            end
-        elseif not arma then
-            jaAutoPegouArma = false
-        end
-    end
-
-    -- CHAMS COLORIDO CORPO INTEIRO MM2
-    for _, plr in pairs(Pessoas:GetPlayers()) do
-        if plr ~= p and plr.Character and plr.Character:FindFirstChild("HumanoidRootPart") then
-            local papel = detectarPapelMM2(plr)
-            local deveMostrar = false
-            local corPapel = Color3.fromRGB(255, 255, 255)
-            local textoPapel = ""
-            
-            if papel == "Murderer" and mm2AssassinoAtivo then
-                deveMostrar = true
-                corPapel = Color3.fromRGB(255, 0, 0)
-                textoPapel = "[ASSASSINO] " .. plr.Name
-            elseif papel == "Sheriff" and mm2XerifeAtivo then
-                deveMostrar = true
-                corPapel = Color3.fromRGB(0, 120, 255)
-                textoPapel = "[XERIFE/HERÓI] " .. plr.Name
-            elseif papel == "Innocent" and mm2InocenteAtivo then
-                deveMostrar = true
-                corPapel = Color3.fromRGB(0, 255, 0)
-                textoPapel = "[INOCENTE] " .. plr.Name
-            end
-            
-            if deveMostrar then
-                local box = mm2Boxes[plr]
-                if not box or box.Parent ~= plr.Character then
-                    if box then box:Destroy() end
-                    box = Instance.new("Highlight")
-                    box.Adornee = plr.Character
-                    box.FillTransparency = 0.4 -- CORPO TOTALMENTE COLORIDO
-                    box.OutlineTransparency = 0
-                    box.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
-                    box.Parent = plr.Character
-                    mm2Boxes[plr] = box
-                end
-                box.FillColor = corPapel
-                box.OutlineColor = Color3.fromRGB(255, 255, 255)
-                
-                local tag = mm2Tags[plr]
-                local head = plr.Character:FindFirstChild("Head")
-                if head and (not tag or tag.Parent ~= head) then
-                    if tag then tag:Destroy() end
-                    tag = Instance.new("BillboardGui")
-                    tag.Size = UDim2.new(0, 160, 0, 40)
-                    tag.StudsOffset = Vector3.new(0, 2.5, 0)
-                    tag.AlwaysOnTop = true
-                    tag.Adornee = head
-                    
-                    local txt = Instance.new("TextLabel", tag)
-                    txt.Size = UDim2.new(1, 0, 1, 0)
-                    txt.BackgroundTransparency = 1
-                    txt.TextColor3 = Color3.fromRGB(255, 255, 255)
-                    txt.TextStrokeTransparency = 0
-                    txt.TextStrokeColor3 = Color3.fromRGB(0, 0, 0)
-                    txt.Font = Enum.Font.Code
-                    txt.TextSize = 13
-                    txt.Name = "LabelPapel"
-                    
-                    tag.Parent = head
-                    mm2Tags[plr] = tag
-                end
-                
-                if tag and tag:FindFirstChild("LabelPapel") then
-                    tag.LabelPapel.Text = textoPapel
-                    tag.LabelPapel.TextColor3 = corPapel
-                end
-            else
-                if mm2Boxes[plr] then mm2Boxes[plr]:Destroy() mm2Boxes[plr] = nil end
-                if mm2Tags[plr] then mm2Tags[plr]:Destroy() mm2Tags[plr] = nil end
-            end
-        else
-            if mm2Boxes[plr] then mm2Boxes[plr]:Destroy() mm2Boxes[plr] = nil end
-            if mm2Tags[plr] then mm2Tags[plr]:Destroy() mm2Tags[plr] = nil end
-        end
-    end
-end)
-
--- ==================== ABA CONFIGURAR ====================
-local lblKeybind = Instance.new("TextLabel", abaConfig)
-lblKeybind.Size = UDim2.new(1, 0, 0, 20)
-lblKeybind.Position = UDim2.new(0, 0, 0, 0)
-lblKeybind.Text = "Atalho Teclado: NENHUM"
-lblKeybind.Font = Enum.Font.Code
-lblKeybind.TextSize = 12
-lblKeybind.TextColor3 = Color3.fromRGB(255, 255, 0)
-lblKeybind.BackgroundTransparency = 1
-lblKeybind.ZIndex = 2
-
-local btnDefinirKeybind = criarBtn(abaConfig, "Clique para definir Tecla", UDim2.new(0, 0, 0, 22))
-
-btnDefinirKeybind.MouseButton1Click:Connect(function()
-    aguardandoTecla = true
-    btnDefinirKeybind.Text = "Pressione uma tecla..."
-    btnDefinirKeybind.BackgroundColor3 = Color3.fromRGB(180, 180, 0)
-end)
-
-UIS.InputBegan:Connect(function(input, gameProcessed)
-    if aguardandoTecla and input.UserInputType == Enum.UserInputType.Keyboard then
-        teclaAtalho = input.KeyCode
-        lblKeybind.Text = "Atalho Teclado: " .. tostring(teclaAtalho.Name)
-        btnDefinirKeybind.Text = "Alterar Tecla"
-        btnDefinirKeybind.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
-        aguardandoTecla = false
-        return
-    end
-
-    if not gameProcessed and teclaAtalho and input.KeyCode == teclaAtalho then
-        f.Visible = not f.Visible
-    end
-end)
-
-local toggleTituloForaBtn = criarBtn(abaConfig, "Nome Fora do Painel: ON", UDim2.new(0, 0, 0, 57))
-toggleTituloForaBtn.BackgroundColor3 = Color3.fromRGB(180, 0, 0)
-
-toggleTituloForaBtn.MouseButton1Click:Connect(function()
-    tituloForaAtivo = not tituloForaAtivo
-    titleButton.Visible = tituloForaAtivo
-    toggleTituloForaBtn.Text = tituloForaAtivo and "Nome Fora do Painel: ON" or "Nome Fora do Painel: OFF"
-    toggleTituloForaBtn.BackgroundColor3 = tituloForaAtivo and Color3.fromRGB(180, 0, 0) or Color3.fromRGB(0, 0, 0)
-end)
-
-local lblTemas = Instance.new("TextLabel", abaConfig)
-lblTemas.Size = UDim2.new(1, 0, 0, 20)
-lblTemas.Position = UDim2.new(0, 0, 0, 95)
-lblTemas.Text = "--- ESTILOS DE TEMA ---"
-lblTemas.Font = Enum.Font.Code
-lblTemas.TextSize = 12
-lblTemas.TextColor3 = Color3.fromRGB(255, 255, 255)
-lblTemas.BackgroundTransparency = 1
-lblTemas.ZIndex = 2
-
-local btnTemaHacker = criarBtn(abaConfig, "💻 Tema Hacker", UDim2.new(0, 0, 0, 120))
-local btnTemaMinecraft = criarBtn(abaConfig, "⛏️ Tema Minecraft", UDim2.new(0, 0, 0, 155))
-local btnTemaTubers = criarBtn(abaConfig, "👺 Tema Tubers93", UDim2.new(0, 0, 0, 190))
-local btnTemaPadrao = criarBtn(abaConfig, "🔄 Tema Padrão (RGB)", UDim2.new(0, 0, 0, 225))
-
-btnTemaHacker.MouseButton1Click:Connect(function() aplicarTema("hacker") end)
-btnTemaMinecraft.MouseButton1Click:Connect(function() aplicarTema("minecraft") end)
-btnTemaTubers.MouseButton1Click:Connect(function() aplicarTema("tubers93") end)
-btnTemaPadrao.MouseButton1Click:Connect(function() aplicarTema("padrao") end)
-
-local corPainelBtn = criarBtn(abaConfig, "Cor do Painel: RGB 🌈", UDim2.new(0, 0, 0, 265))
-
-local subMenuCores = Instance.new("Frame", abaConfig)
-subMenuCores.Size = UDim2.new(1, 0, 0, 190)
-subMenuCores.Position = UDim2.new(0, 0, 0, 297)
-subMenuCores.BackgroundTransparency = 1
-subMenuCores.Visible = false
-subMenuCores.ZIndex = 2
-
-local function criarSubCorBtn(txt, yPos, corDestino, isRgb)
-    local b = Instance.new("TextButton", subMenuCores)
-    b.Size = UDim2.new(1, 0, 0, 28)
-    b.Position = UDim2.new(0, 0, 0, yPos)
-    b.Text = txt
-    b.Font = Enum.Font.Code
-    b.TextSize = 11
-    b.TextColor3 = Color3.fromRGB(255, 255, 255)
-    b.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
-    b.BorderSizePixel = 0
-    b.ZIndex = 2
-    addCorner(b, 6)
-    table.insert(todosBotoes, b)
-    
-    b.MouseButton1Click:Connect(function()
-        if isRgb then
-            painelRgbAtivo = true
-            corPainelBtn.Text = "Cor do Painel: RGB 🌈"
-        else
-            painelRgbAtivo = false
-            corPainelAtual = corDestino
-            corPainelBtn.Text = "Cor do Painel: " .. txt
-        end
-        subMenuCores.Visible = false
-    end)
-    return b
-end
-
-criarSubCorBtn("🔴 Vermelho", 0, Color3.fromRGB(255, 0, 0), false)
-criarSubCorBtn("🟠 Laranja", 32, Color3.fromRGB(255, 128, 0), false)
-criarSubCorBtn("🟡 Amarelo", 64, Color3.fromRGB(255, 255, 0), false)
-criarSubCorBtn("🟢 Verde", 96, Color3.fromRGB(0, 255, 0), false)
-criarSubCorBtn("🔵 Azul", 128, Color3.fromRGB(0, 128, 255), false)
-criarSubCorBtn("🌈 RGB", 160, nil, true)
-
-corPainelBtn.MouseButton1Click:Connect(function()
-    subMenuCores.Visible = not subMenuCores.Visible
-end)
-
--- ==================== ABA JOGADOR ====================
-local speedLabel = criarBtn(abaJogador, "Speed: 16", UDim2.new(0, 0, 0, 0))
-local speedMenos = criarBtn(abaJogador, "-", UDim2.new(0, 0, 0, 32), UDim2.new(0, 105, 0, 28))
-local speedMais = criarBtn(abaJogador, "+", UDim2.new(0, 112, 0, 32), UDim2.new(0, 105, 0, 28))
-
-local jumpLabel = criarBtn(abaJogador, "Jump: 50", UDim2.new(0, 0, 0, 65))
-local jumpMenos = criarBtn(abaJogador, "-", UDim2.new(0, 0, 0, 97), UDim2.new(0, 105, 0, 28))
-local jumpMais = criarBtn(abaJogador, "+", UDim2.new(0, 112, 0, 97), UDim2.new(0, 105, 0, 28))
-
-local hitboxLabel = criarBtn(abaJogador, "Hitbox Size: 2", UDim2.new(0, 0, 0, 130))
-local hitboxMenos = criarBtn(abaJogador, "-", UDim2.new(0, 0, 0, 162), UDim2.new(0, 105, 0, 28))
-local hitboxMais = criarBtn(abaJogador, "+", UDim2.new(0, 112, 0, 162), UDim2.new(0, 105, 0, 28))
-
-local noclipBtn = criarBtn(abaJogador, "Noclip: OFF", UDim2.new(0, 0, 0, 195))
-local flyBtn = criarBtn(abaJogador, "Fly: OFF", UDim2.new(0, 0, 0, 227))
-local invisivelBtn = criarBtn(abaJogador, "Invisível: OFF", UDim2.new(0, 0, 0, 259))
-local espBtn = criarBtn(abaJogador, "ESP Box + @: OFF", UDim2.new(0, 0, 0, 291))
-local espLineBtn = criarBtn(abaJogador, "ESP Line Players: OFF", UDim2.new(0, 0, 0, 323)) -- NOVO BOTÃO PEDIDO
-local aimbotBtn = criarBtn(abaJogador, "Aimbot: OFF", UDim2.new(0, 0, 0, 355))
-local aimbotParteBtn = criarBtn(abaJogador, "Alvo Aimbot: Cabeça", UDim2.new(0, 0, 0, 387))
-
-local ultBlueLockBtn = criarBtn(abaJogador, "Ult Blue Lock (Jamal Dance)", UDim2.new(0, 0, 0, 422))
-ultBlueLockBtn.BackgroundColor3 = Color3.fromRGB(150, 0, 0)
-
-local ultLabelLista = Instance.new("TextLabel", abaJogador)
-ultLabelLista.Size = UDim2.new(1, 0, 0, 20)
-ultLabelLista.Position = UDim2.new(0, 0, 0, 455)
-ultLabelLista.Text = "Selecione o Alvo da Ult abaixo:"
-ultLabelLista.Font = Enum.Font.Code
-ultLabelLista.TextSize = 11
-ultLabelLista.TextColor3 = Color3.fromRGB(255, 255, 0)
-ultLabelLista.BackgroundTransparency = 1
-ultLabelLista.ZIndex = 2
-
-local ultContainerLista = Instance.new("ScrollingFrame", abaJogador)
-ultContainerLista.Size = UDim2.new(1, 0, 0, 180)
-ultContainerLista.Position = UDim2.new(0, 0, 0, 478)
-ultContainerLista.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
-ultContainerLista.BorderSizePixel = 1
-ultContainerLista.BorderColor3 = Color3.fromRGB(100, 0, 0)
-ultContainerLista.ScrollBarThickness = 4
-ultContainerLista.CanvasSize = UDim2.new(0, 0, 0, 0)
-ultContainerLista.ZIndex = 2
-addCorner(ultContainerLista, 6)
-
-local function atualizarListaUlt()
-    for _, v in pairs(ultContainerLista:GetChildren()) do
-        if v:IsA("TextButton") then v:Destroy() end
-    end
-    
-    local y = 0
-    for _, plr in pairs(Pessoas:GetPlayers()) do
-        if plr ~= p then
-            local btn = Instance.new("TextButton", ultContainerLista)
-            btn.Size = UDim2.new(1, 0, 0, 26)
-            btn.Position = UDim2.new(0, 0, 0, y)
-            btn.Text = plr.Name .. (alvoUltSelecionado == plr and " [SELECIONADO]" or "")
-            btn.Font = Enum.Font.Code
-            btn.TextSize = 11
-            btn.TextColor3 = alvoUltSelecionado == plr and Color3.fromRGB(0, 255, 0) or Color3.fromRGB(255, 255, 255)
-            btn.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
-            btn.BorderSizePixel = 0
-            btn.ZIndex = 2
-            addCorner(btn, 4)
-            
-            btn.MouseButton1Click:Connect(function()
-                alvoUltSelecionado = plr
-                atualizarListaUlt()
-            end)
-            y = y + 30
-        end
-    end
-    ultContainerLista.CanvasSize = UDim2.new(0, 0, 0, y)
-end
-
-Pessoas.PlayerAdded:Connect(atualizarListaUlt)
-Pessoas.PlayerRemoving:Connect(atualizarListaUlt)
-task.spawn(atualizarListaUlt)
-
-ultBlueLockBtn.MouseButton1Click:Connect(function()
-    if not alvoUltSelecionado or not alvoUltSelecionado.Character then return end
-    
-    local meuChar = p.Character
-    local alvoChar = alvoUltSelecionado.Character
-    if not meuChar or not meuChar:FindFirstChild("HumanoidRootPart") or not alvoChar:FindFirstChild("HumanoidRootPart") then return end
-    
-    local hrpMeu = meuChar.HumanoidRootPart
-    local hrpAlvo = alvoChar.HumanoidRootPart
-    local cam = Workspace.CurrentCamera
-    
-    local posicaoOriginal = hrpMeu.CFrame
-    hrpMeu.CFrame = hrpAlvo.CFrame * CFrame.new(0, 0, 3)
-    
-    local animTrack = nil
-    pcall(function()
-        local humanoid = meuChar:FindFirstChildOfClass("Humanoid")
-        if humanoid then
-            local animator = humanoid:FindFirstChildOfClass("Animator") or Instance.new("Animator", humanoid)
-            local anim = Instance.new("Animation")
-            anim.AnimationId = "rbxassetid://507771019"
-            animTrack = animator:LoadAnimation(anim)
-            animTrack:Play()
-        end
-    end)
-    
-    local tempoInicial = tick()
-    local conexaoUltCam
-    conexaoUltCam = RunService.RenderStepped:Connect(function()
-        if tick() - tempoInicial < 3.5 then
-            cam.CameraType = Enum.CameraType.Scriptable
-            cam.CFrame = CFrame.new(hrpMeu.Position + Vector3.new(0, 3, -6), hrpMeu.Position)
-        else
-            cam.CameraType = Enum.CameraType.Custom
-            cam.CameraSubject = meuChar:FindFirstChildOfClass("Humanoid")
-            if conexaoUltCam then conexaoUltCam:Disconnect() end
-        end
-    end)
-    
-    task.wait(2.0)
-    FlingNoAlvo(alvoUltSelecionado)
-    
-    if hrpMeu and hrpMeu.Parent then
-        hrpMeu.CFrame = posicaoOriginal
-        hrpMeu.AssemblyLinearVelocity = Vector3.new(0, 0, 0)
-        hrpMeu.AssemblyAngularVelocity = Vector3.new(0, 0, 0)
-    end
-    
-    if animTrack then pcall(function() animTrack:Stop() end) end
-end)
-
--- ==================== ABA SCRIPTS ====================
-local infit = criarBtn(abaScripts, "Infit Jump: OFF", UDim2.new(0, 0, 0, 0))
-local touchFlingBtn = criarBtn(abaScripts, "Touch Fling: OFF", UDim2.new(0, 0, 0, 32))
-local rgbBonecoBtn = criarBtn(abaScripts, "RGB Boneco (RBLGBT): OFF", UDim2.new(0, 0, 0, 64))
-
-local dropkickBtn = criarBtn(abaScripts, "DropKick: Executar", UDim2.new(0, 0, 0, 96))
-dropkickBtn.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
-dropkickBtn.TextColor3 = Color3.fromRGB(255, 200, 200)
-
-local travarServeBtn = criarBtn(abaScripts, "Cuidado vc vai ser lagado☢️: OFF", UDim2.new(0, 0, 0, 128))
-local transMapBtn = criarBtn(abaScripts, "Transparência: OFF", UDim2.new(0, 0, 0, 160))
-local clickTpBtn = criarBtn(abaScripts, "Click TP (Tool)", UDim2.new(0, 0, 0, 192))
-local seletorAlvoBtn = criarBtn(abaScripts, "Seletor (Tool)", UDim2.new(0, 0, 0, 224))
-
-local walkFlingBtn = criarBtn(abaScripts, "WalkFling: OFF", UDim2.new(0, 0, 0, 256))
-
-local c00lkiddThemeBtn = criarBtn(abaScripts, "c00lkidd Fake: OFF", UDim2.new(0, 0, 0, 288))
-c00lkiddThemeBtn.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
-
-local allItensBtn = criarBtn(abaScripts, "All Itens", UDim2.new(0, 0, 0, 320))
-allItensBtn.BackgroundColor3 = Color3.fromRGB(180, 0, 0)
-allItensBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
-
-local excluir = criarBtn(abaScripts, "Excluir Painel", UDim2.new(0, 0, 0, 352))
-excluir.BackgroundColor3 = Color3.fromRGB(120, 20, 20)
-
-task.spawn(function()
-    while true do
-        if painelRgbAtivo and temaAtual == "padrao" then
-            local hue = tick() % 5 / 5
-            local corRgb = Color3.fromHSV(hue, 1, 1)
-            strokeMain.Color = corRgb
-            titulo.TextColor3 = corRgb
-        elseif not painelRgbAtivo and temaAtual == "padrao" then
-            strokeMain.Color = corPainelAtual
-            titulo.TextColor3 = corPainelAtual
-        end
-        task.wait()
-    end
-end)
-
-local function hum()
-    return p.Character and p.Character:FindFirstChildOfClass("Humanoid")
-end
-
-fechar.MouseButton1Click:Connect(function() f.Visible = false end)
-
-walkFlingBtn.MouseButton1Click:Connect(function()
-    walkFlingAtivado = not walkFlingAtivado
-    walkFlingBtn.Text = walkFlingAtivado and "WalkFling: ON" or "WalkFling: OFF"
-    walkFlingBtn.BackgroundColor3 = walkFlingAtivado and Color3.fromRGB(180, 0, 0) or Color3.fromRGB(0, 0, 0)
-    
-    if walkFlingAtivado then
-        noclipAtivo = true
-        noclipBtn.Text = "Noclip: ON"
-        noclipBtn.BackgroundColor3 = Color3.fromRGB(180, 0, 0)
-        
-        local hrp = p.Character and p.Character:FindFirstChild("HumanoidRootPart")
-        if hrp then
-            conexaoWalkFling = hrp.Touched:Connect(function(hit)
-                if walkFlingAtivado and hit.Parent and hit.Parent:FindFirstChild("Humanoid") and hit.Parent.Name ~= p.Name then
-                    local jogadorAlvo = Pessoas:GetPlayerFromCharacter(hit.Parent)
-                    if jogadorAlvo then FlingNoAlvo(jogadorAlvo) end
-                end
-            end)
-        end
-    else
-        if conexaoWalkFling then
-            conexaoWalkFling:Disconnect()
-            conexaoWalkFling = nil
-        end
-    end
-end)
-
-local function aplicarHitboxDireta()
-    for _, otherPlayer in pairs(Pessoas:GetPlayers()) do
-        if otherPlayer ~= p and otherPlayer.Character then
-            local hrp = otherPlayer.Character:FindFirstChild("HumanoidRootPart")
-            local h = otherPlayer.Character:FindFirstChildOfClass("Humanoid")
-            
-            if hrp and h and h.Health > 0 then
-                if not tamanhosOriginaisHrps[hrp] then
-                    tamanhosOriginaisHrps[hrp] = hrp.Size
-                end
-                
-                if hitboxSize > 2 then
-                    hrp.Size = Vector3.new(hitboxSize, hitboxSize, hitboxSize)
-                    hrp.Transparency = 0.7
-                    hrp.Color = Color3.fromRGB(255, 0, 0)
-                    hrp.Material = Enum.Material.Neon
-                    hrp.CanCollide = false
-                else
-                    hrp.Size = tamanhosOriginaisHrps[hrp]
-                    hrp.Transparency = 1
-                end
-            end
-        end
-    end
-end
-
-hitboxMais.MouseButton1Click:Connect(function()
-    hitboxSize = math.min(hitboxSize + 10, 400)
-    hitboxLabel.Text = "Hitbox Size: " .. hitboxSize
-    aplicarHitboxDireta()
-end)
-
-hitboxMenos.MouseButton1Click:Connect(function()
-    hitboxSize = math.max(hitboxSize - 10, 2)
-    hitboxLabel.Text = "Hitbox Size: " .. hitboxSize
-    aplicarHitboxDireta()
-end)
-
-aimbotBtn.MouseButton1Click:Connect(function()
-    aimbotAtivo = not aimbotAtivo
-    aimbotBtn.Text = aimbotAtivo and "Aimbot: ON" or "Aimbot: OFF"
-    aimbotBtn.BackgroundColor3 = aimbotAtivo and Color3.fromRGB(180, 0, 0) or Color3.fromRGB(0, 0, 0)
-    if not aimbotApenasAssassinoAtivo then fovCircle.Visible = aimbotAtivo end
-end)
-
-aimbotParteBtn.MouseButton1Click:Connect(function()
-    if aimbotParteAlvo == "Head" then
-        aimbotParteAlvo = "Torso"
-        aimbotParteBtn.Text = "Alvo Aimbot: Tronco"
-    else
-        aimbotParteAlvo = "Head"
-        aimbotParteBtn.Text = "Alvo Aimbot: Cabeça"
-    end
-end)
-
-local function obterAlvoAimbot()
-    local melhorAlvo = nil
-    local menorDistancia = math.huge
-    local meuChar = p.Character
-    if not meuChar or not meuChar:FindFirstChild("HumanoidRootPart") then return nil end
-    local centroTela = Vector2.new(Camera.ViewportSize.X / 2, Camera.ViewportSize.Y / 2)
-
-    for _, plr in pairs(Pessoas:GetPlayers()) do
-        if plr ~= p and plr.Character then
-            local h = plr.Character:FindFirstChildOfClass("Humanoid")
-            if h and h.Health > 0 then
-                if aimbotApenasAssassinoAtivo and detectarPapelMM2(plr) ~= "Murderer" then continue end
-
-                local parteAlvoObj = nil
-                if aimbotParteAlvo == "Head" then
-                    parteAlvoObj = plr.Character:FindFirstChild("Head")
-                else
-                    parteAlvoObj = plr.Character:FindFirstChild("UpperTorso") or plr.Character:FindFirstChild("Torso")
-                end
-                
-                if parteAlvoObj then
-                    local screenPos, onScreen = Camera:WorldToViewportPoint(parteAlvoObj.Position)
-                    if onScreen then
-                        local distTela = (Vector2.new(screenPos.X, screenPos.Y) - centroTela).Magnitude
-                        if distTela <= fovCircle.Radius and distTela < menorDistancia then
-                            menorDistancia = distTela
-                            melhorAlvo = parteAlvoObj
-                        end
-                    end
-                end
-            end
-        end
-    end
-    return melhorAlvo
-end
-
-seletorAlvoBtn.MouseButton1Click:Connect(function()
-    local backpack = p:FindFirstChildOfClass("Backpack")
-    if not backpack then return end
-    if p.Character and p.Character:FindFirstChild("Seletor Alvo") or backpack:FindFirstChild("Seletor Alvo") then return end
-
-    local tool = Instance.new("Tool")
-    tool.Name = "Seletor Alvo"
-    tool.RequiresHandle = false
-    tool.Parent = backpack
-
-    tool.Activated:Connect(function()
-        if Mouse.Target and Mouse.Target.Parent then
-            local charEncontrado = Mouse.Target.Parent
-            local playerEncontrado = Pessoas:GetPlayerFromCharacter(charEncontrado)
-            if not playerEncontrado and charEncontrado.Parent then
-                playerEncontrado = Pessoas:GetPlayerFromCharacter(charEncontrado.Parent)
-            end
-            
-            if playerEncontrado and playerEncontrado ~= p then
-                jogadorSelecionado = playerEncontrado
-                miniLabel.Text = "Alvo: " .. playerEncontrado.Name
-                miniPainel.Visible = true
-            end
-        end
-    end)
-end)
-
-c00lkiddThemeBtn.MouseButton1Click:Connect(function()
-    c00lkiddAtivo = not c00lkiddAtivo
-    c00lkiddThemeBtn.Text = c00lkiddAtivo and "c00lkidd Fake: ON" or "c00lkidd Fake: OFF"
-    c00lkiddThemeBtn.BackgroundColor3 = c00lkiddAtivo and Color3.fromRGB(180, 0, 0) or Color3.fromRGB(0, 0, 0)
-    
-    if c00lkiddAtivo then
-        pcall(function()
-            local sky = Workspace:FindFirstChildOfClass("Sky") or Instance.new("Sky", Workspace)
-            sky.SkyboxBk = "rbxassetid://0"
-            sky.SkyboxDn = "rbxassetid://0"
-            sky.SkyboxFt = "rbxassetid://0"
-            sky.SkyboxLf = "rbxassetid://0"
-            sky.SkyboxRt = "rbxassetid://0"
-            sky.SkyboxUp = "rbxassetid://0"
-            Workspace.Gravity = 50
-        end)
-    else
-        pcall(function() Workspace.Gravity = 196.2 end)
-    end
-end)
-
-rgbBonecoBtn.MouseButton1Click:Connect(function()
-    rgbBonecoAtivo = not rgbBonecoAtivo
-    rgbBonecoBtn.Text = rgbBonecoAtivo and "RGB Boneco (RBLGBT): ON" or "RGB Boneco (RBLGBT): OFF"
-    rgbBonecoBtn.BackgroundColor3 = rgbBonecoAtivo and Color3.fromRGB(180, 0, 0) or Color3.fromRGB(0, 0, 0)
-end)
-
-task.spawn(function()
-    while true do
-        if rgbBonecoAtivo and p.Character then
-            local hue = tick() % 5 / 5
-            local corRgb = Color3.fromHSV(hue, 1, 1)
-            for _, part in pairs(p.Character:GetDescendants()) do
-                if part:IsA("BasePart") then part.Color = corRgb end
-            end
-        end
-        task.wait(0.1)
-    end
-end)
-
-invisivelBtn.MouseButton1Click:Connect(function()
-    invisivelAtivo = not invisivelAtivo
-    invisivelBtn.Text = invisivelAtivo and "Invisível: ON" or "Invisível: OFF"
-    invisivelBtn.BackgroundColor3 = invisivelAtivo and Color3.fromRGB(180, 0, 0) or Color3.fromRGB(0, 0, 0)
-    
-    local char = p.Character
-    if char then
-        for _, part in pairs(char:GetDescendants()) do
-            if part:IsA("BasePart") or part:IsA("Decal") then
-                if invisivelAtivo then
-                    if not transparenciaPersonagemOriginal[part] then
-                        transparenciaPersonagemOriginal[part] = part.Transparency
-                    end
-                    part.Transparency = 1
-                else
-                    if transparenciaPersonagemOriginal[part] then
-                        part.Transparency = transparenciaPersonagemOriginal[part]
-                    else
-                        part.Transparency = 0
-                    end
-                end
-            end
-        end
-    end
-end)
-
-dropkickBtn.MouseButton1Click:Connect(function()
-    pcall(function()
-        loadstring(game:HttpGet("https://raw.githubusercontent.com/platinww/CrustyMain/refs/heads/main/universal/DropKick.lua"))()
-        dropkickBtn.Text = "DropKick: Executado!"
-        task.delay(2, function() dropkickBtn.Text = "DropKick: Executar" end)
-    end)
-end)
-
-speedMais.MouseButton1Click:Connect(function()
-    ws = math.min(ws + 10, 200)
-    speedLabel.Text = "Speed: " .. ws
-end)
-
-speedMenos.MouseButton1Click:Connect(function()
-    ws = math.max(ws - 10, 16)
-    speedLabel.Text = "Speed: " .. ws
-end)
-
-jumpMais.MouseButton1Click:Connect(function()
-    jp = math.min(jp + 25, 400)
-    jumpLabel.Text = "Jump: " .. jp
-    if hum() then hum().JumpPower = jp end
-end)
-
-jumpMenos.MouseButton1Click:Connect(function()
-    jp = math.max(jp - 25, 50)
-    jumpLabel.Text = "Jump: " .. jp
-    if hum() then hum().JumpPower = jp end
-end)
-
-noclipBtn.MouseButton1Click:Connect(function()
-    noclipAtivo = not noclipAtivo
-    noclipBtn.Text = noclipAtivo and "Noclip: ON" or "Noclip: OFF"
-    noclipBtn.BackgroundColor3 = noclipAtivo and Color3.fromRGB(180, 0, 0) or Color3.fromRGB(0, 0, 0)
+local settings = window:AddTab("⚙️ Config")
+settings:Section("Interface")
+settings:Toggle("Notificações", true, function(v)
+	Notify.Enabled = v
 end)
-
-flyBtn.MouseButton1Click:Connect(function()
-    flyAtivo = not flyAtivo
-    flyBtn.Text = flyAtivo and "Fly: ON" or "Fly: OFF"
-    flyBtn.BackgroundColor3 = flyAtivo and Color3.fromRGB(180, 0, 0) or Color3.fromRGB(0, 0, 0)
-    if flyAtivo then
-        pcall(function() loadstring(game:HttpGet("https://pastebin.com/raw/TV83kUPv", true))() end)
-    end
-end)
-
-touchFlingBtn.MouseButton1Click:Connect(function()
-    touchFlingAtivo = not touchFlingAtivo
-    touchFlingBtn.Text = touchFlingAtivo and "Touch Fling: ON" or "Touch Fling: OFF"
-    touchFlingBtn.BackgroundColor3 = touchFlingAtivo and Color3.fromRGB(180, 0, 0) or Color3.fromRGB(0, 0, 0)
-    pcall(function()
-        if touchFlingAtivo then loadstring(game:HttpGet("https://pastebin.com/raw/LgZwZ7ZB", true))() end
-    end)
-end)
-
--- ==================== SISTEMA DE ESP & LINE ESP ====================
-local function atualizarESP()
-    for _, plr in pairs(Pessoas:GetPlayers()) do
-        if plr ~= p then
-            if espAtivo and plr.Character and plr.Character:FindFirstChild("HumanoidRootPart") then
-                local box = espBoxes[plr]
-                if not box or box.Parent ~= plr.Character then
-                    if box then box:Destroy() end
-                    box = Instance.new("Highlight")
-                    box.FillTransparency = 1
-                    box.OutlineTransparency = 0
-                    box.OutlineColor = Color3.fromRGB(255, 0, 0)
-                    box.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
-                    box.Adornee = plr.Character
-                    box.Parent = plr.Character
-                    espBoxes[plr] = box
-                end
-                
-                local tag = espTags[plr]
-                local head = plr.Character:FindFirstChild("Head")
-                if head and (not tag or tag.Parent ~= head) then
-                    if tag then tag:Destroy() end
-                    tag = Instance.new("BillboardGui")
-                    tag.Size = UDim2.new(0, 100, 0, 40)
-                    tag.StudsOffset = Vector3.new(0, 2.5, 0)
-                    tag.AlwaysOnTop = true
-                    tag.Adornee = head
-                    
-                    local txt = Instance.new("TextLabel", tag)
-                    txt.Size = UDim2.new(1, 0, 1, 0)
-                    txt.BackgroundTransparency = 1
-                    txt.Text = "@" .. plr.Name
-                    txt.TextColor3 = Color3.fromRGB(255, 255, 255)
-                    txt.TextStrokeTransparency = 0
-                    txt.TextStrokeColor3 = Color3.fromRGB(0, 0, 0)
-                    txt.Font = Enum.Font.Code
-                    txt.TextSize = 14
-                    
-                    tag.Parent = head
-                    espTags[plr] = tag
-                end
-            else
-                if espBoxes[plr] then espBoxes[plr]:Destroy() espBoxes[plr] = nil end
-                if espTags[plr] then espTags[plr]:Destroy() espTags[plr] = nil end
-            end
-
-            -- DESENHO DE LINHA ESP VERMELHA
-            if espLineAtivo and plr.Character and plr.Character:FindFirstChild("HumanoidRootPart") then
-                local line = espTracerLines[plr]
-                if not line then
-                    line = Drawing.new("Line")
-                    line.Thickness = 1.5
-                    line.Color = Color3.fromRGB(255, 0, 0)
-                    line.Transparency = 1
-                    espTracerLines[plr] = line
-                end
-                
-                local hrp = plr.Character.HumanoidRootPart
-                local screenPos, onScreen = Camera:WorldToViewportPoint(hrp.Position)
-                
-                if onScreen then
-                    line.From = Vector2.new(Camera.ViewportSize.X / 2, 0) -- TOPO DA TELA
-                    line.To = Vector2.new(screenPos.X, screenPos.Y)
-                    line.Visible = true
-                else
-                    line.Visible = false
-                end
-            else
-                if espTracerLines[plr] then
-                    espTracerLines[plr].Visible = false
-                end
-            end
-        end
-    end
-end
-
-espBtn.MouseButton1Click:Connect(function()
-    espAtivo = not espAtivo
-    espBtn.Text = espAtivo and "ESP Box + @: ON" or "ESP Box + @: OFF"
-    espBtn.BackgroundColor3 = espAtivo and Color3.fromRGB(180, 0, 0) or Color3.fromRGB(0, 0, 0)
-    if not espAtivo then
-        for _, b in pairs(espBoxes) do if b then b:Destroy() end end
-        for _, t in pairs(espTags) do if t then t:Destroy() end end
-        espBoxes = {}
-        espTags = {}
-    end
-end)
-
-espLineBtn.MouseButton1Click:Connect(function()
-    espLineAtivo = not espLineAtivo
-    espLineBtn.Text = espLineAtivo and "ESP Line Players: ON" or "ESP Line Players: OFF"
-    espLineBtn.BackgroundColor3 = espLineAtivo and Color3.fromRGB(180, 0, 0) or Color3.fromRGB(0, 0, 0)
-    if not espLineAtivo then
-        for _, line in pairs(espTracerLines) do
-            if line then line.Visible = false end
-        end
-    end
-end)
-
-infit.MouseButton1Click:Connect(function()
-    infJumpAtivo = not infJumpAtivo
-    infit.Text = infJumpAtivo and "Infit Jump: ON" or "Infit Jump: OFF"
-    infit.BackgroundColor3 = infJumpAtivo and Color3.fromRGB(180, 0, 0) or Color3.fromRGB(0, 0, 0)
-end)
-
-UIS.JumpRequest:Connect(function()
-    if infJumpAtivo and hum() then hum():ChangeState(Enum.HumanoidStateType.Jumping) end
+settings:Button("Centralizar janela", function()
+	window:Center()
 end)
-
-travarServeBtn.MouseButton1Click:Connect(function()
-    travarServeAtivo = not travarServeAtivo
-    travarServeBtn.Text = travarServeAtivo and "Cuidado vc vai ser lagado☢️: ON" or "Cuidado vc vai ser lagado☢️: OFF"
-    travarServeBtn.BackgroundColor3 = travarServeAtivo and Color3.fromRGB(180, 0, 0) or Color3.fromRGB(0, 0, 0)
-    
-    if travarServeAtivo then
-        tamanhosOriginaisParts = {}
-        for _, obj in pairs(Workspace:GetDescendants()) do
-            if obj:IsA("BasePart") then
-                local isPlayerChar = false
-                for _, pl in pairs(Pessoas:GetPlayers()) do
-                    if pl.Character and obj:IsDescendantOf(pl.Character) then
-                        isPlayerChar = true
-                        break
-                    end
-                end
-                if not isPlayerChar and obj.Size.Magnitude < 50 then
-                    tamanhosOriginaisParts[obj] = obj.Size
-                    obj.Size = Vector3.new(30, 30, 30)
-                end
-            end
-        end
-    else
-        for obj, sz in pairs(tamanhosOriginaisParts) do
-            if obj and obj.Parent then obj.Size = sz end
-        end
-        tamanhosOriginaisParts = {}
-    end
+settings:Button("Minimizar painel", function()
+	window:SetVisible(false)
 end)
-
-transMapBtn.MouseButton1Click:Connect(function()
-    transparenciaAtiva = not transparenciaAtiva
-    transMapBtn.Text = transparenciaAtiva and "Transparência: ON" or "Transparência: OFF"
-    transMapBtn.BackgroundColor3 = transparenciaAtiva and Color3.fromRGB(180, 0, 0) or Color3.fromRGB(0, 0, 0)
+settings:Label("Toque no botão <b>xX</b> para abrir/fechar. No PC: <b>RightShift</b>. Arraste pela barra de título.")
 
-    if transparenciaAtiva then
-        originalTransparencias = {}
-        for _, obj in pairs(Workspace:GetDescendants()) do
-            if obj:IsA("BasePart") then
-                local isPlayerChar = false
-                for _, pl in pairs(Pessoas:GetPlayers()) do
-                    if pl.Character and obj:IsDescendantOf(pl.Character) then
-                        isPlayerChar = true
-                        break
-                    end
-                end
-                if not isPlayerChar and obj.Name ~= "HumanoidRootPart" then
-                    originalTransparencias[obj] = obj.Transparency
-                    obj.Transparency = 0.9
-                end
-            end
-        end
-    else
-        for obj, trans in pairs(originalTransparencias) do
-            if obj and obj.Parent then obj.Transparency = trans end
-        end
-        originalTransparencias = {}
-    end
+Remotes.State.OnClientEvent:Connect(function(state)
+	for _, handler in ipairs(handlers) do
+		if handler.OnState then
+			local ok, err = pcall(handler.OnState, state)
+			if not ok then
+				warn("[xX_Xx Hub] OnState: " .. tostring(err))
+			end
+		end
+	end
 end)
 
-allItensBtn.MouseButton1Click:Connect(function()
-    pcall(function()
-        loadstring(game:HttpGet("https://raw.githubusercontent.com/Ahma174/Fake-Gamepasses/refs/heads/main/V4"))()
-    end)
+Remotes.Notify.OnClientEvent:Connect(function(title, text, kind)
+	if typeof(title) == "string" and typeof(text) == "string" then
+		Notify.Push(title, text, kind)
+	end
 end)
 
-clickTpBtn.MouseButton1Click:Connect(function()
-    local backpack = p:FindFirstChildOfClass("Backpack")
-    if not backpack then return end
-    if p.Character and p.Character:FindFirstChild("Click TP") or backpack:FindFirstChild("Click TP") then return end
-
-    local tool = Instance.new("Tool")
-    tool.Name = "Click TP"
-    tool.RequiresHandle = false
-    tool.Parent = backpack
-
-    tool.Activated:Connect(function()
-        local hrp = p.Character and p.Character:FindFirstChild("HumanoidRootPart")
-        if hrp then
-            hrp.CFrame = CFrame.new(Mouse.Hit.Position + Vector3.new(0, 3, 0))
-        end
-    end)
+UserInputService.InputBegan:Connect(function(input, processed)
+	if not processed and input.KeyCode == Enum.KeyCode.RightShift then
+		window:SetVisible(not window.Visible)
+	end
 end)
-
-RunService.RenderStepped:Connect(function()
-    local char = p.Character
-    local h = hum()
 
-    if h then
-        if ws > 16 then h.WalkSpeed = ws end
-        if jp > 50 then h.JumpPower = jp end
-    end
+Notify.Push("🟢 " .. Config.HubName, "Painel carregado com sucesso.", "success")
 
-    if noclipAtivo and char then
-        for _, part in pairs(char:GetDescendants()) do
-            if part:IsA("BasePart") then part.CanCollide = false end
-        end
-    end
 
-    if hitboxSize > 2 then aplicarHitboxDireta() end
-
-    if espAtivo or espLineAtivo then
-        atualizarESP()
-    end
-
-    if aimbotAtivo or aimbotApenasAssassinoAtivo then
-        fovCircle.Position = Vector2.new(Camera.ViewportSize.X / 2, Camera.ViewportSize.Y / 2)
-        local alvoParte = obterAlvoAimbot()
-        if alvoParte then
-            Camera.CFrame = CFrame.new(Camera.CFrame.Position, alvoParte.Position)
-        end
-    else
-        if not aimbotAtivo and not aimbotApenasAssassinoAtivo then
-            fovCircle.Visible = false
-        end
-    end
-
-    if espectandoAtivo and jogadorSelecionado and jogadorSelecionado.Character then
-        local targetHumanoid = jogadorSelecionado.Character:FindFirstChildOfClass("Humanoid")
-        if targetHumanoid then
-            Camera.CameraType = Enum.CameraType.Custom
-            Camera.CameraSubject = targetHumanoid
-        end
-    end
-end)
-
-excluir.MouseButton1Click:Connect(function()
-    for _, l in pairs(espTracerLines) do if l then l:Remove() end end
-    fovCircle:Remove()
-    gui:Destroy()
-end)
